@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Godot;
-using Saltopto.Sim.World;
-using SimMaterials = Saltopto.Sim.World.Materials;
+using Saltopto.Sim.Levels;
+using SimMaterials = Saltopto.Sim.Levels.Materials;
 
 namespace Saltopto.Game.Debug;
 

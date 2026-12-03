@@ -1,6 +1,6 @@
 using Saltopto.Sim.Numerics;
 
-namespace Saltopto.Sim.World;
+namespace Saltopto.Sim.Levels;
 
 public enum PrimType
 {

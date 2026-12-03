@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Saltopto.Sim.Numerics;
-using Saltopto.Sim.World;
+using Saltopto.Sim.Levels;
 using Xunit;
 
-namespace Saltopto.Tests.World;
+namespace Saltopto.Tests.Levels;
 
 public class BunkerPropertyTests
 {

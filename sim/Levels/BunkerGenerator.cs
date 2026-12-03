@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Saltopto.Sim.Numerics;
 
-namespace Saltopto.Sim.World;
+namespace Saltopto.Sim.Levels;
 
 /// <summary>A room of the bunker layout (5x5 grid of 4 m cells).</summary>
 /// <param name="I">Grid column.</param>
@@ -65,7 +65,7 @@ public static class BunkerGenerator
                 int k = ter.Index(ix, iy);
                 double x = o + ix * res, y = o + iy * res;
                 hf[k] = (float)(0.01 + (nz.Sample(x * 5, y * 5) - 0.5) * 0.008);
-                mf[k] = World.Materials.ConcreteFloor;
+                mf[k] = Levels.Materials.ConcreteFloor;
             }
 
         // Open space on a 0.25 m grid.
@@ -178,9 +178,9 @@ public static class BunkerGenerator
                 for (int b = j; b <= j1; b++)
                     for (int a = i; a <= i1; a++)
                         used[b * n + a] = true;
-                ter.AddAabb(o + i * g, o + j * g, 0, o + (i1 + 1) * g, o + (j1 + 1) * g, WallHeight, World.Materials.Concrete, "wall");
+                ter.AddAabb(o + i * g, o + j * g, 0, o + (i1 + 1) * g, o + (j1 + 1) * g, WallHeight, Levels.Materials.Concrete, "wall");
             }
-        ter.AddAabb(o, o, WallHeight, o + S, o + S, WallHeight + 0.25, World.Materials.Concrete, "ceiling");
+        ter.AddAabb(o, o, WallHeight, o + S, o + S, WallHeight + 0.25, Levels.Materials.Concrete, "ceiling");
 
         // Furnishing of the dead.
         Vec2 InRoom(Room rm, double m)
@@ -202,27 +202,27 @@ public static class BunkerGenerator
                 {
                     Vec2 p = InRoom(rm, 0.45);
                     double sz = 0.35 + rng.NextDouble() * 0.25;
-                    ter.AddBox(new(p.X, p.Y, sz / 2), new(sz, sz, sz), World.Materials.Wood, "crate", rng.NextDouble() * 3);
+                    ter.AddBox(new(p.X, p.Y, sz / 2), new(sz, sz, sz), Levels.Materials.Wood, "crate", rng.NextDouble() * 3);
                 }
             }
             if (rng.NextDouble() < 0.35)
             {
                 Vec2 p = InRoom(rm, 0.4);
-                ter.AddCylinder(new(p.X, p.Y, 0.44), new(0, 0, 1), 0.29, 0.88, World.Materials.RustySteel, "barrel");
+                ter.AddCylinder(new(p.X, p.Y, 0.44), new(0, 0, 1), 0.29, 0.88, Levels.Materials.RustySteel, "barrel");
                 if (rng.NextDouble() < 0.5)
-                    ter.AddCylinder(new(p.X + 0.6, p.Y + 0.1, 0.3), new(1, 0.2, 0), 0.29, 0.88, World.Materials.PaintedSteel, "barrel");
+                    ter.AddCylinder(new(p.X + 0.6, p.Y + 0.1, 0.3), new(1, 0.2, 0), 0.29, 0.88, Levels.Materials.PaintedSteel, "barrel");
             }
             if (rng.NextDouble() < 0.3) // a bunk bed frame
             {
                 Vec2 p = InRoom(rm, 0.6);
                 double yaw = rng.NextDouble() < 0.5 ? 0 : Math.PI / 2;
-                ter.AddBox(new(p.X, p.Y, 0.42), new(1.9, 0.8, 0.05), World.Materials.PaintedSteel, "bed", yaw);
-                ter.AddBox(new(p.X, p.Y, 1.2), new(1.9, 0.8, 0.05), World.Materials.PaintedSteel, "bed", yaw);
+                ter.AddBox(new(p.X, p.Y, 0.42), new(1.9, 0.8, 0.05), Levels.Materials.PaintedSteel, "bed", yaw);
+                ter.AddBox(new(p.X, p.Y, 1.2), new(1.9, 0.8, 0.05), Levels.Materials.PaintedSteel, "bed", yaw);
             }
             if (rng.NextDouble() < 0.3) // part of the ceiling came down
             {
                 Vec2 p = InRoom(rm, 0.5);
-                ter.AddBox(new(p.X, p.Y, 0.25), new(1.2, 0.9, 0.12), World.Materials.Concrete, "slab", rng.NextDouble() * 3, 0.35, 0.1);
+                ter.AddBox(new(p.X, p.Y, 0.25), new(1.2, 0.9, 0.12), Levels.Materials.Concrete, "slab", rng.NextDouble() * 3, 0.35, 0.1);
                 StampRubble(ter, p.X + 0.4, p.Y - 0.3, 0.45, 0.18, rng);
             }
             if (rng.NextDouble() < 0.4)
@@ -245,7 +245,7 @@ public static class BunkerGenerator
                         {
                             int k = ter.Index(ix, iy);
                             hf[k] = (float)(hf[k] - 0.03 * (1 - d));
-                            mf[k] = World.Materials.Water;
+                            mf[k] = Levels.Materials.Water;
                         }
                     }
                 puddles.Add(new Puddle(new Vec3(p.X, p.Y, 0.0), rx, ry));
@@ -254,7 +254,7 @@ public static class BunkerGenerator
             {
                 bool alongX = rm.Width > rm.Depth;
                 ter.AddCylinder(new(rm.Center.X, rm.Center.Y, 2.1), alongX ? new(1, 0, 0) : new(0, 1, 0),
-                    0.05 + rng.NextDouble() * 0.04, (alongX ? rm.Width : rm.Depth) + 2, World.Materials.RustySteel, "pipe");
+                    0.05 + rng.NextDouble() * 0.04, (alongX ? rm.Width : rm.Depth) + 2, Levels.Materials.RustySteel, "pipe");
             }
         }
 
@@ -284,7 +284,7 @@ public static class BunkerGenerator
                 if (d >= 1) continue;
                 int k = ter.Index(ix, iy);
                 hf[k] = (float)Math.Max(hf[k], 0.01 + height * (1 - d * d) * (0.75 + 0.5 * rng.NextDouble()));
-                ter.Materials[k] = (byte)(rng.NextDouble() < 0.5 ? World.Materials.Gravel : World.Materials.DarkRock);
+                ter.Materials[k] = (byte)(rng.NextDouble() < 0.5 ? Levels.Materials.Gravel : Levels.Materials.DarkRock);
             }
     }
 }

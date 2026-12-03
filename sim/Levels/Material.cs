@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Saltopto.Sim.Numerics;
 
-namespace Saltopto.Sim.World;
+namespace Saltopto.Sim.Levels;
 
 /// <param name="Name">Display name.</param>
 /// <param name="Reflectance">Reflectance at 940 nm (what the dToF sensor sees), 0..1. Assumed values.</param>

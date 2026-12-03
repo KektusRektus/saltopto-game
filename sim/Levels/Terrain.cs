@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Saltopto.Sim.Numerics;
 
-namespace Saltopto.Sim.World;
+namespace Saltopto.Sim.Levels;
 
 /// <summary>
 /// The level's geometry: a 2.5D heightfield (floor, rubble, puddles, grass) plus 3D primitives for everything with
@@ -84,7 +84,7 @@ public sealed class Terrain : ITerrain
     public int AddLeaf(Vec3 center, double radius, double density, string kind) =>
         Add(new Prim
         {
-            Type = PrimType.Leaf, Center = center, Radius = radius, Density = density, Material = World.Materials.Foliage,
+            Type = PrimType.Leaf, Center = center, Radius = radius, Density = density, Material = Levels.Materials.Foliage,
             Kind = kind, Porous = true,
         });
 
@@ -272,12 +272,12 @@ public sealed class Terrain : ITerrain
 
     /// <summary>Inside the tall-grass layer (truth for scoring). Reference: <c>inGrass(p)</c>.</summary>
     public bool InGrass(Vec3 p) =>
-        MaterialAt(p.X, p.Y) == World.Materials.TallGrass && p.Z < Height(p.X, p.Y) + GrassHeight + 0.05 && p.Z > Height(p.X, p.Y) - 0.08;
+        MaterialAt(p.X, p.Y) == Levels.Materials.TallGrass && p.Z < Height(p.X, p.Y) + GrassHeight + 0.05 && p.Z > Height(p.X, p.Y) - 0.08;
 
     /// <summary>Reference: <c>vegetationAt(p, tol)</c>.</summary>
     public bool VegetationAt(Vec3 p, double tolerance = 0)
     {
-        if (MaterialAt(p.X, p.Y) == World.Materials.TallGrass && p.Z < Height(p.X, p.Y) + GrassHeight + tolerance) return true;
+        if (MaterialAt(p.X, p.Y) == Levels.Materials.TallGrass && p.Z < Height(p.X, p.Y) + GrassHeight + tolerance) return true;
         foreach (int i in CellList(p.X, p.Y))
         {
             Prim q = _prims[i];
@@ -418,9 +418,9 @@ public sealed class Terrain : ITerrain
                 return new RayHit(b, Normal(hx, hy), MaterialAt(hx, hy), false);
             }
             double step = MathUtil.Clamp(gap * 0.5, 0.008, 0.03);
-            if (rng is not null && gap < GrassHeight && MaterialAt(x, y) == World.Materials.TallGrass
+            if (rng is not null && gap < GrassHeight && MaterialAt(x, y) == Levels.Materials.TallGrass
                 && rng.NextDouble() < 1 - Math.Exp(-GrassDensity * step))
-                return new RayHit(tt, d * -1, World.Materials.TallGrass, true);
+                return new RayHit(tt, d * -1, Levels.Materials.TallGrass, true);
             prevT = tt;
             tt += step;
         }

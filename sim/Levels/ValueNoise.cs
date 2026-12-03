@@ -1,7 +1,7 @@
 using System;
 using Saltopto.Sim.Numerics;
 
-namespace Saltopto.Sim.World;
+namespace Saltopto.Sim.Levels;
 
 /// <summary>
 /// Periodic 2D value noise (period 64) with smoothstep interpolation, so there are no seams at negative coordinates.

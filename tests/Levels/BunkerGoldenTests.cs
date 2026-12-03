@@ -4,11 +4,11 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using Saltopto.Sim.Numerics;
-using Saltopto.Sim.World;
+using Saltopto.Sim.Levels;
 using Saltopto.Tests.Golden;
 using Xunit;
 
-namespace Saltopto.Tests.World;
+namespace Saltopto.Tests.Levels;
 
 /// <summary>
 /// The C# bunker generator against the JS reference: primitives (level_bunker_*), layout, heightfield and terrain
