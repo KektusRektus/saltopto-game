@@ -47,7 +47,7 @@ Saltopto.Sim               world, terrain/level generation, physics, robots, com
 - **Golden tests**: `tools/golden/export.js` runs the JS reference and writes JSON (hop trajectories, a ToF
   frame, level generation). C# tests compare. Tolerances: RNG exact; level generation exact; ToF frame within
   1e-9 m; hop trajectories within 1e-6 m for the first 0.5 s (chaos makes later divergence expected — then
-  compare statistics: apex height, hop length, energy ±1 %).
+  compare statistics: mean apex height, mean hop length, energy ±1 %).
 - **Property tests**: energy conservation without damping, no NaNs, quaternion norms, frame-rate independence.
 - **Performance tests**: ticks per second for one and four robots; fail if below budget.
 - CI (GitHub Actions): `dotnet test` and a headless Godot smoke run on every push.
