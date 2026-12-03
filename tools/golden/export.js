@@ -147,7 +147,7 @@ for (const seed of [1, 7, 42]) { const ter = new S.Terrain(seed, 24, 0.05, 'bunk
 }
 
 // 10. Base station map. Frames as the base station receives them (pose = the robot's drifting estimate), made by the
-//     dToF on its own rng (909) along a scripted path: two laps around the start room of bunker 7 with hops, turns
+//     dToF on its own rng (909) along a scripted path: four laps around the start room of bunker 7 with hops, turns
 //     and a scan spin. The estimate drifts (yaw 0.6 deg per metre, 2 % in x, a slow wobble in z). Saved: the frames
 //     (also used by section 11), and the Mapper after the first 150 of them at 5 cm and at 2 cm cells.
 const mapFrames = (() => {
@@ -159,7 +159,7 @@ const mapFrames = (() => {
     for (const [x, y, dx, dy, L] of legs) { if (s <= L) return { x: x + dx * s, y: y + dy * s, yaw: Math.atan2(dy, dx) }; s -= L; }
     return { x: legs[0][0], y: legs[0][1], yaw: 0 };
   };
-  const frames = [], T = 2 * per / speed + 3;
+  const frames = [], T = 4 * per / speed + 3;
   let dist = 0, prev = null;
   for (let k = 1; k * (1 / 15) <= T; k++) {
     const t = k / 15, s = Math.max(0, t - 1.5) * speed, a = at(s);
@@ -199,4 +199,38 @@ const mapFrames = (() => {
   for (const res of [0.05, 0.02]) { const m = new S.Mapper(ter, res, true); for (const f of mapFrames.slice(0, 150)) m.insert(f); out['r' + Math.round(res * 100)] = dump(m); }
   save('map_bunker7_frames', { terrainSeed: 7, frames: mapFrames });
   save('map_bunker7_mapper', Object.assign({ terrainSeed: 7, frames: 150 }, out));
+}
+
+// 11. Base station receive flow: the frames of section 10 through scan matching (batches of 6 registered to the map,
+//     per-frame floor height, keyframes, loop closure with map rebuild). From frame 120 on the robot has applied a
+//     correction (corrA) the base station must undo. Saved per batch: the matcher state; at the end: the map.
+{ const ter = new S.Terrain(7, 24, 0.05, 'bunker'), A = { t: [0.06, -0.04, 0.01], th: 1.5 * S.DEG };
+  const frames = mapFrames.map((f, i) => {
+    if (i < 120) return Object.assign({}, f);
+    const c = Math.cos(A.th), s = Math.sin(A.th), p = f.pHat;
+    return Object.assign({}, f, { corrA: { t: A.t.slice(), th: A.th }, pHat: [c * p[0] - s * p[1] + A.t[0], s * p[0] + c * p[1] + A.t[1], p[2] + A.t[2]], qHat: S.qmul(S.qaxis([0, 0, 1], A.th), f.qHat) });
+  });
+  const out = { terrainSeed: 7, corrFrom: 120, corr: A };
+  for (const mapRes of [0.05, 0.02]) {
+    const sim = Object.create(S.Sim.prototype), P = Object.assign(S.defaultParams(), { env: 'bunker', mapRes });
+    Object.assign(sim, { P, ter, matcher: new S.Matcher(), laserLog: [], camLog: null, t: 0 });
+    sim.mapper = new S.Mapper(ter, P.mapRes, P.coneCarve !== false); sim.newNav();
+    const batches = [];
+    frames.forEach((f, i) => {
+      const m = sim.matcher, nb = m.log.length, loops = m.loops; sim.t = f.t;
+      sim.base_receive(f, f.t);
+      if (m.log.length !== nb || m.loops !== loops) {
+        const r = m.last || {};
+        batches.push({ i, t: m.t.slice(), th: m.th, ok: !!r.ok, dt: r.dt, dth: r.dth, used: r.used, rms: r.rms, path: m.path, keys: m.keys.length, loops: m.loops, loopTries: m.loopTries,
+          loopTry: m.lastLoopTry ? { ok: !!m.lastLoopTry.ok, used: m.lastLoopTry.used, rms: m.lastLoopTry.rms, dt: m.lastLoopTry.dt, dth: m.lastLoopTry.dth } : null,
+          dz: m.log.slice(nb).map((e) => e.dz) });
+      }
+    });
+    const mp = sim.mapper, nav = sim.nav(), pc = mp.pointCloud();
+    let mesh = 0; for (const ch of mp.chunkTris.keys()) mesh += mp.meshChunk(ch).idx.length / 3;
+    out['r' + Math.round(mapRes * 100)] = { batches, n: mp.n, tris: mp.tris.size, hits: mp.hits, version: mp.version, mesh, cloud: pc.count, cloudFirst: Array.from(pc.arr.slice(0, 300)),
+      navN: nav.n, navTris: nav.tris.size, lastLoop: sim.matcher.lastLoop, keyC: sim.matcher.keys.map((k) => k.c) };
+    console.log('scan matching', mapRes, 'batches', batches.length, 'accepted', sim.matcher.accepted, 'loops', sim.matcher.loops, 'tries', sim.matcher.loopTries, 't', sim.matcher.t, 'th', sim.matcher.th / S.DEG);
+  }
+  save('map_bunker7_matcher', out);
 }

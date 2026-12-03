@@ -598,6 +598,27 @@ public sealed class Mapper
         return r * new Vec3(d0.X * cd + d0.Z * sd, d0.Y, -d0.X * sd + d0.Z * cd);
     }
 
+    /// <summary>The closest-target point of every valid zone of a frame placed at <paramref name="position"/>,
+    /// <paramref name="attitude"/>, with its range. Reference: <c>framePoints(frame)</c>.</summary>
+    public static List<(Vec3 Point, double Range)> FramePoints(TofPacket f, Vec3 position, Quat attitude)
+    {
+        int nZ = f.Zones;
+        double zw = f.FieldOfView / nZ, half = (nZ - 1) / 2.0;
+        Mat3 rot = Mat3.FromQuat(attitude);
+        double cd = Math.Cos(f.Depression), sd = Math.Sin(f.Depression);
+        Vec3 o = position + rot * f.MountPosition;
+        var list = new List<(Vec3, double)>(nZ * nZ);
+        for (int i = 0; i < nZ; i++)
+            for (int j = 0; j < nZ; j++)
+            {
+                int k = i * nZ + j;
+                if (f.Valid[k] == 0) continue;
+                Vec3 d = RayDirection(rot, cd, sd, (j - half) * zw, (half - i) * zw);
+                list.Add((o + d * (double)f.Ranges[k], f.Ranges[k]));
+            }
+        return list;
+    }
+
     /// <summary>Adds one dToF frame placed at <paramref name="position"/>, <paramref name="attitude"/> (the pose the
     /// robot sent, or the scan matcher's correction of it). Reference: <c>insert(frame)</c>.</summary>
     public void Insert(TofPacket f, Vec3 position, Quat attitude)
