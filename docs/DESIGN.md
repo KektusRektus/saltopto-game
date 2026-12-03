@@ -15,7 +15,15 @@ Open source (GPLv3), free, made for friends first and for anyone who wants it.
 3. **Slow is scary.** Scanning takes time; standing still to scan is a decision. Tension comes from waiting.
 4. **Fight back, but it costs.** The player is not powerless. Tools and weapons exist, but they weigh grams,
    draw watts, have recoil and must be carried by a robot that can barely carry itself.
-5. **Doors stay open.** One robot now, a squad later; one locomotion now, a parts editor later. Keep seams where
+5. **The ground is uncertain.** *Your perception of it is shaped by your sensors. But how well can you really
+   trust them?* The map is a belief built from measurements, never the truth: the robot's pose drifts, the map
+   inherits that drift, and every sensor is fooled by something (water and black rubber return nothing, grass looks
+   like a wall, radio interference cuts the link). Uncertainty is shown, not hidden: points and surfaces fade or blur
+   with the confidence in the pose that placed them. Re-anchoring is a deliberate move (stop, spin and scan, return
+   to a known wall) that costs time, battery and attention while something may be closing in. The moment the map
+   disagrees with the world (landing "under the floor", a wall 30 cm off) is horror in itself. Better sensors and
+   base-station software in the tech tree are upgrades of trust in what you see.
+6. **Doors stay open.** One robot now, a squad later; one locomotion now, a parts editor later. Keep seams where
    variation is known to come, nowhere else.
 
 ## Fiction and framing
@@ -73,7 +81,10 @@ in grams, watts and money, never a pure win.
   behind you.
 - **Power:** small battery -> bigger cells (heavier: shorter hops), better ESC/motor efficiency.
 - **Propulsion:** weak props (barely enough to steer in flight) -> stronger motors and props.
-- **Sensors:** 4x4 or 8x8 L5 dToF -> L8, camera resolution, line laser.
+- **Sensors:** 4x4 or 8x8 L5 dToF -> L8, camera resolution, line laser. Later a varied, mixed suite fused at the
+  base station (ultrasonic, line laser scanner, long-range single-point or spinning lidar, mm-wave radar, acoustic
+  echolocation, optical flow, ...): each sees differently, costs grams, watts and money, and is fooled by different
+  things.
 - **Base station / display:** raw points -> filtered points -> surface mesh -> classification (vegetation, hazards),
   hop preview, scan matching and loop closure as purchasable software.
 
