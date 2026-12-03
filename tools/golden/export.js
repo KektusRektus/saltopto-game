@@ -69,3 +69,27 @@ for (const seed of [1, 7, 42]) { const ter = new S.Terrain(seed, 24, 0.05, 'bunk
       points, rays });
   }
 }
+
+// 7. The hopper on its own: Robot (body, leg, ratchet, winch, props, battery) with its controller and estimator,
+//    driven by a scripted input, with its OWN rng (the full Sim shares one rng with ToF, camera and link, which the
+//    port does not do: one stream per subsystem). No sensors, no link, no base station. State every 5 ms.
+{ const scenario = [[1.0, {}], [4.0, { stick: [0.6, 0] }], [2.0, { stick: [0, 0] }], [3.0, { jump: true }], [1.0, { jump: false }]];
+  const P = S.defaultParams(); P.env = 'bunker';
+  const ter = new S.Terrain(7, 24, 0.05, 'bunker'), robot = new S.Robot(P, ter, S.mulberry32(4242));
+  const sim = { t: 0, steps: 0, estDt: 1e-3, ctlDt: 1e-3, cam: null, link: null }, dt = 5e-5;
+  const input = { fwd: 0, left: 0, lean: 10 * S.DEG, yawRate: 0, winch: false, jump: false };
+  const rec = [], r = robot;
+  const snap = () => rec.push({ t: sim.t, p: r.p, v: r.v, q: r.q, w: r.w, c: r.c, cd: r.cd, cLock: r.cLock, ratchet: r.ratchet, phase: r.phase,
+    contact: r.contact, seq: r.seq, T: r.T, Tcmd: r.Tcmd, soc: r.soc, V: r.V, hops: r.hops, estP: r.est.p, estV: r.est.v, estQ: r.est.q });
+  snap();
+  for (const [secs, change] of scenario) {
+    Object.assign(input, change);
+    const n = Math.round(secs / dt);
+    for (let i = 0; i < n; i++) {
+      sim.estTick = sim.ctlTick = (sim.steps % 20) === 0;
+      r.step(dt, input, sim); sim.t += dt; sim.steps++;
+      if (sim.steps % 100 === 0) snap();
+    }
+  }
+  save('robot_bunker7_rng4242', { rngSeed: 4242, terrainSeed: 7, dt, scenario, params: P, events: r.events, rec: JSON.parse(JSON.stringify(rec)) });
+}
