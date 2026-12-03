@@ -15,6 +15,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Saltopto.Tests", "tests\Sal
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Saltopto.Game", "game\Saltopto.Game.csproj", "{C9EFC6DF-2F6C-4C3B-A869-DFC47EAC5AB4}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Saltopto.Numerics", "sim\Numerics\Saltopto.Numerics.csproj", "{0E45983F-BD62-44C9-9226-D4565125D1C2}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -44,8 +46,13 @@ Global
 		{C9EFC6DF-2F6C-4C3B-A869-DFC47EAC5AB4}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{C9EFC6DF-2F6C-4C3B-A869-DFC47EAC5AB4}.Release|Any CPU.ActiveCfg = Debug|Any CPU
 		{C9EFC6DF-2F6C-4C3B-A869-DFC47EAC5AB4}.Release|Any CPU.Build.0 = Debug|Any CPU
+		{0E45983F-BD62-44C9-9226-D4565125D1C2}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{0E45983F-BD62-44C9-9226-D4565125D1C2}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{0E45983F-BD62-44C9-9226-D4565125D1C2}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{0E45983F-BD62-44C9-9226-D4565125D1C2}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{BA9C19C7-2C54-4F84-A6CB-141DE32609B0} = {4A169B08-E6E7-48AC-A997-353417FE341A}
+		{0E45983F-BD62-44C9-9226-D4565125D1C2} = {4A169B08-E6E7-48AC-A997-353417FE341A}
 	EndGlobalSection
 EndGlobal

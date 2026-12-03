@@ -28,7 +28,7 @@ public static class MathUtil
     public static double SignOrOne(double x) => x > 0 ? 1 : x < 0 ? -1 : 1;
 
     /// <summary>JS <c>len || 1</c>: zero and NaN are falsy in JS, so both become 1.</summary>
-    internal static double OrOne(double length) => length == 0 || double.IsNaN(length) ? 1 : length;
+    public static double OrOne(double length) => length == 0 || double.IsNaN(length) ? 1 : length;
 
     public static double Hypot(double a, double b)
     {

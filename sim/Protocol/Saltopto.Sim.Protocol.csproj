@@ -1,7 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Packet types shared by robot firmware (Saltopto.Sim) and the base station (Saltopto.Base). Plain data only. -->
+  <!-- Packet types shared by robot firmware (Saltopto.Sim) and the base station (Saltopto.Base). Plain data only
+       (plus the math value types of Saltopto.Numerics). -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <RootNamespace>Saltopto.Sim.Protocol</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Numerics/Saltopto.Numerics.csproj" />
+  </ItemGroup>
 </Project>

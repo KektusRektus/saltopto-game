@@ -1,10 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Base station: sees ONLY packets. References Saltopto.Sim.Protocol, never Saltopto.Sim. -->
+  <!-- Base station: sees ONLY packets. References Saltopto.Sim.Protocol (and the pure math of Saltopto.Numerics),
+       never Saltopto.Sim. -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <RootNamespace>Saltopto.Base</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../sim/Numerics/Saltopto.Numerics.csproj" />
     <ProjectReference Include="../sim/Protocol/Saltopto.Sim.Protocol.csproj" />
   </ItemGroup>
 </Project>

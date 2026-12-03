@@ -8,12 +8,13 @@
     <Optimize>true</Optimize>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Protocol/ is its own project; keep its sources and build output out of this one. -->
-    <Compile Remove="Protocol/**" />
-    <None Remove="Protocol/**" />
-    <EmbeddedResource Remove="Protocol/**" />
+    <!-- Protocol/ and Numerics/ are their own projects; keep their sources and build output out of this one. -->
+    <Compile Remove="Protocol/**;Numerics/**" />
+    <None Remove="Protocol/**;Numerics/**" />
+    <EmbeddedResource Remove="Protocol/**;Numerics/**" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="Numerics/Saltopto.Numerics.csproj" />
     <ProjectReference Include="Protocol/Saltopto.Sim.Protocol.csproj" />
   </ItemGroup>
 </Project>

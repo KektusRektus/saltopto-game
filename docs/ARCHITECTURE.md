@@ -13,8 +13,11 @@ Saltopto.Sim.Protocol      packet types shared by robot firmware and base statio
    │  uses
 Saltopto.Sim               world, terrain/level generation, physics, robots, components, firmware,
                            link model, the Thing. Knows the truth. No Godot types.
+
+Saltopto.Numerics          pure math used by all three above (vectors, quaternions, matrices, JS-compatible
+                           helpers, seeded RNG). No world, no truth; references nothing.
 ```
-- `Saltopto.Base` must not reference `Saltopto.Sim`, only `Saltopto.Sim.Protocol`. The compiler then makes it
+- `Saltopto.Base` must not reference `Saltopto.Sim`, only `Saltopto.Sim.Protocol` (and `Saltopto.Numerics`). The compiler then makes it
   impossible for map building to cheat with ground truth. Debug/review views that compare map vs. truth live
   in `game/` (or a separate `Saltopto.Debug` project) which may reference both.
 - Robot **firmware** (estimator, controller, mission logic) lives in `Saltopto.Sim` but only gets sensor

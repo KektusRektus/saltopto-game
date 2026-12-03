@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Pure math shared by the simulation, the protocol and the base station: vectors, quaternions, matrices, the
+       JS-compatible helpers and the seeded RNG. No physics, no world, no truth. References nothing. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Saltopto.Sim.Numerics</RootNamespace>
+    <!-- Hot in the 20 kHz loop and the mapper; see Saltopto.Sim.csproj. -->
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+</Project>

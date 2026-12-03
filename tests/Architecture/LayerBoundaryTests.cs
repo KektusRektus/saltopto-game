@@ -11,7 +11,8 @@ namespace Saltopto.Tests.Architecture;
 /// </summary>
 public class LayerBoundaryTests
 {
-    private static readonly Assembly Sim = typeof(Saltopto.Sim.Numerics.Rng).Assembly;
+    private static readonly Assembly Sim = typeof(Saltopto.Sim.World).Assembly;
+    private static readonly Assembly Numerics = typeof(Saltopto.Sim.Numerics.Rng).Assembly;
     private static readonly Assembly Protocol = typeof(Saltopto.Sim.Protocol.AssemblyMarker).Assembly;
     private static readonly Assembly Base = typeof(Saltopto.Base.AssemblyMarker).Assembly;
 
@@ -27,11 +28,19 @@ public class LayerBoundaryTests
     }
 
     [Fact]
-    public void Protocol_references_nothing_from_Saltopto_or_Godot()
+    public void Numerics_references_nothing_from_Saltopto_or_Godot()
+    {
+        var names = ReferencedNames(Numerics);
+        Assert.DoesNotContain(names, IsGodot);
+        Assert.DoesNotContain(names, n => n.StartsWith("Saltopto", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Protocol_references_only_Numerics()
     {
         var names = ReferencedNames(Protocol);
         Assert.DoesNotContain(names, IsGodot);
-        Assert.DoesNotContain(names, n => n.StartsWith("Saltopto", StringComparison.Ordinal));
+        Assert.All(names.Where(n => n.StartsWith("Saltopto", StringComparison.Ordinal)), n => Assert.Equal("Saltopto.Numerics", n));
     }
 
     [Fact]
@@ -47,6 +56,6 @@ public class LayerBoundaryTests
     {
         // The compiler only records references that are actually used, so an empty list is fine too.
         var saltopto = ReferencedNames(Base).Where(n => n.StartsWith("Saltopto", StringComparison.Ordinal)).ToArray();
-        Assert.All(saltopto, n => Assert.Equal("Saltopto.Sim.Protocol", n));
+        Assert.All(saltopto, n => Assert.Contains(n, new[] { "Saltopto.Sim.Protocol", "Saltopto.Numerics" }));
     }
 }
