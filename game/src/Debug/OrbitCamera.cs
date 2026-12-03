@@ -4,7 +4,7 @@ namespace Saltopto.Game.Debug;
 
 /// <summary>
 /// Debug camera orbiting a target point. Left mouse drag: orbit. Wheel: zoom. WASD / arrows: move the target.
-/// Q / E: target down / up.
+/// Q / E: target down / up. With <see cref="Follow"/> set, the target follows that node and the keys are left to it.
 /// </summary>
 public partial class OrbitCamera : Camera3D
 {
@@ -13,6 +13,8 @@ public partial class OrbitCamera : Camera3D
     [Export] public float YawDeg = 30f;
     [Export] public float PitchDeg = -60f;
     [Export] public float MoveSpeed = 6f;
+    /// <summary>Node to follow (smoothed); null = free camera moved with the keys.</summary>
+    public Node3D? Follow;
 
     private bool _dragging;
 
@@ -26,7 +28,7 @@ public partial class OrbitCamera : Camera3D
                 _dragging = mb.Pressed;
                 break;
             case InputEventMouseButton mb when mb.Pressed && mb.ButtonIndex == MouseButton.WheelUp:
-                Distance = Mathf.Max(0.5f, Distance * 0.9f);
+                Distance = Mathf.Max(0.15f, Distance * 0.9f);
                 break;
             case InputEventMouseButton mb when mb.Pressed && mb.ButtonIndex == MouseButton.WheelDown:
                 Distance = Mathf.Min(80f, Distance / 0.9f);
@@ -43,6 +45,12 @@ public partial class OrbitCamera : Camera3D
 
     public override void _Process(double delta)
     {
+        if (Follow != null && IsInstanceValid(Follow))
+        {
+            Target = Target.Lerp(Follow.GlobalPosition, 1f - Mathf.Exp(-8f * (float)delta));
+            UpdateTransform();
+            return;
+        }
         var input = new Vector3(
             (Input.IsKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right) ? 1 : 0) - (Input.IsKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left) ? 1 : 0),
             (Input.IsKeyPressed(Key.E) ? 1 : 0) - (Input.IsKeyPressed(Key.Q) ? 1 : 0),

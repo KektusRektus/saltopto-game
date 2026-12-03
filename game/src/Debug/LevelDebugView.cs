@@ -8,7 +8,8 @@ namespace Saltopto.Game.Debug;
 /// <summary>
 /// Debug "truth" view of a generated bunker: heightfield coloured by material, primitives as plain shapes,
 /// spawn (green) and way in (red). Not what the player sees; the player only gets sensor data.
-/// Keys: R / Shift+R next / previous seed, C toggle ceiling, H toggle this help.
+/// A hopper (<see cref="HopperDebugView"/>) is placed at the spawn.
+/// Keys: R / Shift+R next / previous seed, C toggle ceiling, F follow the robot / free camera, H toggle this help.
 /// </summary>
 public partial class LevelDebugView : Node3D
 {
@@ -18,13 +19,18 @@ public partial class LevelDebugView : Node3D
     private readonly List<Node3D> _ceiling = new();
     private bool _showCeiling;
     private Label? _help;
+    private OrbitCamera _camera = null!;
+    private HopperDebugView? _hopper;
+    private bool _follow = true;
+    /// <summary>Spawn / way-in markers: sized for the whole level, so hidden while the camera is at robot scale.</summary>
+    private readonly List<Node3D> _markers = new();
     private readonly Dictionary<int, StandardMaterial3D> _materials = new();
 
     public override void _Ready()
     {
         AddEnvironment();
-        var camera = new OrbitCamera { Name = "OrbitCamera", Current = true };
-        AddChild(camera);
+        _camera = new OrbitCamera { Name = "OrbitCamera", Current = true };
+        AddChild(_camera);
         var ui = new CanvasLayer();
         _help = new Label { Position = new Vector2(12, 10) };
         _help.AddThemeColorOverride("font_color", Colors.White);
@@ -49,6 +55,11 @@ public partial class LevelDebugView : Node3D
                 foreach (Node3D n in _ceiling) n.Visible = _showCeiling;
                 UpdateHelp();
                 break;
+            case Key.F:
+                _follow = !_follow;
+                ApplyCameraMode();
+                UpdateHelp();
+                break;
             case Key.H:
                 if (_help != null) _help.Visible = !_help.Visible;
                 break;
@@ -59,6 +70,7 @@ public partial class LevelDebugView : Node3D
     {
         _levelRoot?.QueueFree();
         _ceiling.Clear();
+        _markers.Clear();
         _levelRoot = new Node3D { Name = "Level" };
         AddChild(_levelRoot);
 
@@ -80,18 +92,42 @@ public partial class LevelDebugView : Node3D
         }
         AddMarker(level.Terrain, level.Spawn, new Color(0.2f, 1f, 0.3f), "spawn");
         AddMarker(level.Terrain, level.Base, new Color(1f, 0.25f, 0.2f), "way in");
+        _hopper = new HopperDebugView(level, _camera);
+        _levelRoot.AddChild(_hopper);
+        ApplyCameraMode();
 
         GD.Print($"Bunker seed {Seed}: {level.Terrain.Prims.Count} prims, {level.Rooms.Count} rooms, " +
                  $"{level.Puddles.Count} puddles, generated in {(t1 - t0) / 1000.0:F1} ms");
         UpdateHelp();
     }
 
+    private void ApplyCameraMode()
+    {
+        _camera.Follow = _follow ? _hopper?.Body : null;
+        foreach (Node3D m in _markers) m.Visible = !_follow;
+        if (_hopper != null) _hopper.Controlled = _follow;
+        if (_follow)
+        {
+            _camera.Distance = 0.7f;
+            _camera.PitchDeg = -25f;
+        }
+        else
+        {
+            _camera.Distance = 18f;
+            _camera.PitchDeg = -60f;
+        }
+    }
+
     private void UpdateHelp()
     {
         if (_help == null) return;
         _help.Text = $"Bunker seed {Seed}   (truth debug view)\n" +
-                     "R / Shift+R: next / previous seed    C: ceiling " + (_showCeiling ? "on" : "off") + "    H: hide help\n" +
-                     "Left drag: orbit    Wheel: zoom    WASD: move    Q/E: down/up";
+                     "R / Shift+R: next / previous seed    C: ceiling " + (_showCeiling ? "on" : "off") +
+                     "    F: camera " + (_follow ? "follows robot" : "free") + "    H: hide help\n" +
+                     "Left drag: orbit    Wheel: zoom" + (_follow ? "" : "    WASD: move    Q/E: down/up") + "\n" +
+                     (_follow
+                         ? "Robot: WASD/arrows hop (relative to camera)   Space: hop in place   Q/E: turn   Shift: gentle   T: reset   P: pause   M: slow motion"
+                         : "Robot keys work only while the camera follows it (F)");
     }
 
     private StandardMaterial3D MaterialFor(int index)
@@ -195,11 +231,14 @@ public partial class LevelDebugView : Node3D
             Position = SimConvert.ToGodot(at, floor + 0.08),
         };
         _levelRoot!.AddChild(marker);
-        _levelRoot.AddChild(new Label3D
+        var label = new Label3D
         {
             Text = text, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, Modulate = color, FontSize = 64, PixelSize = 0.008f, OutlineSize = 12,
             Position = SimConvert.ToGodot(at, floor + 0.35), NoDepthTest = true,
-        });
+        };
+        _levelRoot.AddChild(label);
+        _markers.Add(marker);
+        _markers.Add(label);
     }
 
     private void AddEnvironment()

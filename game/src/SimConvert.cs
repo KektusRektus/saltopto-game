@@ -28,5 +28,8 @@ public static class SimConvert
             new Vector3((float)m02, (float)m12, (float)m22));
     }
 
+    /// <summary>Horizontal part of a Godot vector in sim coordinates (x, y).</summary>
+    public static Vec2 ToSimXY(Vector3 v) => new(v.X, -v.Z);
+
     public static Color ToColor(Vec3 rgb) => new((float)rgb.X, (float)rgb.Y, (float)rgb.Z);
 }
