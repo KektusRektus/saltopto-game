@@ -17,7 +17,7 @@ public sealed record Room(int I, int J, Vec2 Center, double Width, double Depth,
 public sealed record Puddle(Vec3 Center, double RadiusX, double RadiusY);
 
 /// <summary>A text marker in the level (e.g. "way in").</summary>
-public sealed record Label(string Text, Vec3 Position);
+public sealed record LevelLabel(string Text, Vec3 Position);
 
 /// <summary>A generated bunker: geometry plus the layout facts the game needs (rooms, spawn, open cells).</summary>
 public sealed class BunkerLevel
@@ -36,7 +36,7 @@ public sealed class BunkerLevel
     /// <summary>The entry point (way in / way out).</summary>
     public required Vec2 Base { get; init; }
     public required IReadOnlyList<Puddle> Puddles { get; init; }
-    public required IReadOnlyList<Label> Labels { get; init; }
+    public required IReadOnlyList<LevelLabel> Labels { get; init; }
 }
 
 /// <summary>
@@ -265,7 +265,7 @@ public static class BunkerGenerator
         {
             Seed = seed, Terrain = ter, Open = open, OpenN = n, OpenCell = g, Rooms = rooms,
             StartRoom = rooms.IndexOf(startRoom), Spawn = spawn, Base = baseXy, Puddles = puddles,
-            Labels = new[] { new Label("way in", new Vec3(baseXy.X, baseXy.Y, 1.4)) },
+            Labels = new[] { new LevelLabel("way in", new Vec3(baseXy.X, baseXy.Y, 1.4)) },
         };
     }
 

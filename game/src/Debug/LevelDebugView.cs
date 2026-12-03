@@ -1,0 +1,223 @@
+using System.Collections.Generic;
+using Godot;
+using Saltopto.Sim.World;
+using SimMaterials = Saltopto.Sim.World.Materials;
+
+namespace Saltopto.Game.Debug;
+
+/// <summary>
+/// Debug "truth" view of a generated bunker: heightfield coloured by material, primitives as plain shapes,
+/// spawn (green) and way in (red). Not what the player sees; the player only gets sensor data.
+/// Keys: R / Shift+R next / previous seed, C toggle ceiling, H toggle this help.
+/// </summary>
+public partial class LevelDebugView : Node3D
+{
+    [Export] public int Seed = 7;
+
+    private Node3D? _levelRoot;
+    private readonly List<Node3D> _ceiling = new();
+    private bool _showCeiling;
+    private Label? _help;
+    private readonly Dictionary<int, StandardMaterial3D> _materials = new();
+
+    public override void _Ready()
+    {
+        AddEnvironment();
+        var camera = new OrbitCamera { Name = "OrbitCamera", Current = true };
+        AddChild(camera);
+        var ui = new CanvasLayer();
+        _help = new Label { Position = new Vector2(12, 10) };
+        _help.AddThemeColorOverride("font_color", Colors.White);
+        _help.AddThemeColorOverride("font_outline_color", Colors.Black);
+        _help.AddThemeConstantOverride("outline_size", 4);
+        ui.AddChild(_help);
+        AddChild(ui);
+        Rebuild();
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (e is not InputEventKey { Pressed: true, Echo: false } key) return;
+        switch (key.Keycode)
+        {
+            case Key.R:
+                Seed += key.ShiftPressed ? -1 : 1;
+                Rebuild();
+                break;
+            case Key.C:
+                _showCeiling = !_showCeiling;
+                foreach (Node3D n in _ceiling) n.Visible = _showCeiling;
+                UpdateHelp();
+                break;
+            case Key.H:
+                if (_help != null) _help.Visible = !_help.Visible;
+                break;
+        }
+    }
+
+    private void Rebuild()
+    {
+        _levelRoot?.QueueFree();
+        _ceiling.Clear();
+        _levelRoot = new Node3D { Name = "Level" };
+        AddChild(_levelRoot);
+
+        ulong t0 = Time.GetTicksUsec();
+        BunkerLevel level = BunkerGenerator.Generate(Seed);
+        ulong t1 = Time.GetTicksUsec();
+
+        _levelRoot.AddChild(BuildHeightfield(level.Terrain));
+        foreach (Prim p in level.Terrain.Prims)
+        {
+            MeshInstance3D? mi = BuildPrim(p);
+            if (mi == null) continue;
+            _levelRoot.AddChild(mi);
+            if (p.Kind == "ceiling")
+            {
+                mi.Visible = _showCeiling;
+                _ceiling.Add(mi);
+            }
+        }
+        AddMarker(level.Terrain, level.Spawn, new Color(0.2f, 1f, 0.3f), "spawn");
+        AddMarker(level.Terrain, level.Base, new Color(1f, 0.25f, 0.2f), "way in");
+
+        GD.Print($"Bunker seed {Seed}: {level.Terrain.Prims.Count} prims, {level.Rooms.Count} rooms, " +
+                 $"{level.Puddles.Count} puddles, generated in {(t1 - t0) / 1000.0:F1} ms");
+        UpdateHelp();
+    }
+
+    private void UpdateHelp()
+    {
+        if (_help == null) return;
+        _help.Text = $"Bunker seed {Seed}   (truth debug view)\n" +
+                     "R / Shift+R: next / previous seed    C: ceiling " + (_showCeiling ? "on" : "off") + "    H: hide help\n" +
+                     "Left drag: orbit    Wheel: zoom    WASD: move    Q/E: down/up";
+    }
+
+    private StandardMaterial3D MaterialFor(int index)
+    {
+        if (!_materials.TryGetValue(index, out var mat))
+        {
+            mat = new StandardMaterial3D { AlbedoColor = SimConvert.ToColor(SimMaterials.All[index].Color), Roughness = 0.9f };
+            _materials[index] = mat;
+        }
+        return mat;
+    }
+
+    private MeshInstance3D? BuildPrim(Prim p)
+    {
+        Mesh mesh;
+        Basis basis;
+        switch (p.Type)
+        {
+            case PrimType.Box:
+                mesh = new BoxMesh
+                {
+                    // Godot box axes: X = sim x, Y = sim z, Z = sim y (the sign does not matter for a size).
+                    Size = new Vector3((float)p.HalfExtents.X * 2, (float)p.HalfExtents.Z * 2, (float)p.HalfExtents.Y * 2),
+                };
+                basis = SimConvert.ToGodot(p.Rotation);
+                break;
+            case PrimType.Cylinder:
+            case PrimType.Ring: // drawn solid in the debug view
+                mesh = new CylinderMesh
+                {
+                    TopRadius = (float)p.Radius, BottomRadius = (float)p.Radius, Height = (float)p.HalfLength * 2,
+                    RadialSegments = 20, Rings = 1,
+                };
+                // CylinderMesh runs along local Y: rotate Y onto the prim's axis.
+                basis = new Basis(new Quaternion(Vector3.Up, SimConvert.ToGodot(p.Axis).Normalized()));
+                break;
+            case PrimType.Leaf:
+                mesh = new SphereMesh { Radius = (float)p.Radius, Height = (float)p.Radius * 2 };
+                basis = Basis.Identity;
+                break;
+            default:
+                return null;
+        }
+        return new MeshInstance3D
+        {
+            Name = p.Kind,
+            Mesh = mesh,
+            MaterialOverride = MaterialFor(p.Material),
+            Transform = new Transform3D(basis, SimConvert.ToGodot(p.Center)),
+        };
+    }
+
+    private MeshInstance3D BuildHeightfield(Terrain t)
+    {
+        int n = t.N;
+        var verts = new Vector3[n * n];
+        var normals = new Vector3[n * n];
+        var colors = new Color[n * n];
+        for (int iy = 0; iy < n; iy++)
+            for (int ix = 0; ix < n; ix++)
+            {
+                int k = t.Index(ix, iy);
+                double x = t.Origin + ix * t.Resolution, y = t.Origin + iy * t.Resolution;
+                verts[k] = new Vector3((float)x, t.Heights[k], (float)-y);
+                normals[k] = SimConvert.ToGodot(t.Normal(x, y));
+                colors[k] = SimConvert.ToColor(SimMaterials.All[t.Materials[k]].Color);
+            }
+        var indices = new int[(n - 1) * (n - 1) * 6];
+        int w = 0;
+        for (int iy = 0; iy < n - 1; iy++)
+            for (int ix = 0; ix < n - 1; ix++)
+            {
+                int k = iy * n + ix;
+                // Godot treats clockwise triangles (seen from the front) as front faces.
+                indices[w++] = k; indices[w++] = k + 1; indices[w++] = k + n;
+                indices[w++] = k + 1; indices[w++] = k + n + 1; indices[w++] = k + n;
+            }
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = verts;
+        arrays[(int)Mesh.ArrayType.Normal] = normals;
+        arrays[(int)Mesh.ArrayType.Color] = colors;
+        arrays[(int)Mesh.ArrayType.Index] = indices;
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        return new MeshInstance3D
+        {
+            Name = "Heightfield",
+            Mesh = mesh,
+            MaterialOverride = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.95f, CullMode = BaseMaterial3D.CullModeEnum.Disabled },
+        };
+    }
+
+    private void AddMarker(Terrain t, Saltopto.Sim.Numerics.Vec2 at, Color color, string text)
+    {
+        double floor = t.Height(at.X, at.Y);
+        var marker = new MeshInstance3D
+        {
+            Mesh = new SphereMesh { Radius = 0.08f, Height = 0.16f },
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = color, EmissionEnabled = true, Emission = color },
+            Position = SimConvert.ToGodot(at, floor + 0.08),
+        };
+        _levelRoot!.AddChild(marker);
+        _levelRoot.AddChild(new Label3D
+        {
+            Text = text, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, Modulate = color, FontSize = 64, PixelSize = 0.008f, OutlineSize = 12,
+            Position = SimConvert.ToGodot(at, floor + 0.35), NoDepthTest = true,
+        });
+    }
+
+    private void AddEnvironment()
+    {
+        var env = new Godot.Environment
+        {
+            BackgroundMode = Godot.Environment.BGMode.Color,
+            BackgroundColor = new Color(0.05f, 0.05f, 0.07f),
+            AmbientLightSource = Godot.Environment.AmbientSource.Color,
+            AmbientLightColor = new Color(0.55f, 0.55f, 0.6f),
+            AmbientLightEnergy = 0.6f,
+        };
+        AddChild(new WorldEnvironment { Environment = env });
+        AddChild(new DirectionalLight3D
+        {
+            ShadowEnabled = true,
+            RotationDegrees = new Vector3(-60, 35, 0),
+            LightEnergy = 1.1f,
+        });
+    }
+}
