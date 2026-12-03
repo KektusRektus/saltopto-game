@@ -66,6 +66,21 @@ Not for VS1, but every VS1 system must leave room for it:
 - **Animations that hold up in first person**: the operator's view (intro, review, looking up from the screen) shows
   real models, so creatures and robots need animation that survives a close look, not only sensor-level detail.
 
+## Progression: tech tree
+The robot starts poor and gets better between missions, unlocked in a tech tree. Every upgrade is a trade-off
+in grams, watts and money, never a pure win.
+- **Radio:** weak transmitter (short range, high packet loss) -> stronger TX power, better antenna, relays you drop
+  behind you.
+- **Power:** small battery -> bigger cells (heavier: shorter hops), better ESC/motor efficiency.
+- **Propulsion:** weak props (barely enough to steer in flight) -> stronger motors and props.
+- **Sensors:** 4x4 or 8x8 L5 dToF -> L8, camera resolution, line laser.
+- **Base station / display:** raw points -> filtered points -> surface mesh -> classification (vegetation, hazards),
+  hop preview, scan matching and loop closure as purchasable software.
+
+Consequences now: every part is a parameter record (`HopperParams`, `TofParams`, `LinkParams`, ...), so an upgrade
+is data, not code. Base-station features are switchable options of the mapper (the reference has them as flags).
+The tree itself comes after VS1.
+
 ## Realistic sound
 Sound is physical, like everything else. The simulation emits **acoustic events** (time, position, energy,
 spectrum class: impact, motor, explosion, voice of the Thing...). The game layer propagates them to each listener:

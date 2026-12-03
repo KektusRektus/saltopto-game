@@ -18,5 +18,5 @@ Each milestone ends with: tests green, a short demo Patrik can run, a commit tag
 More enemy types · more tools and weapons · more objective types · multi-floor bunkers (layers) · acoustic
 propagation (delay, echo, reverb to the robot's microphone and to the operator) · first-person-quality animations ·
 squad of 4 and relays as a gameplay system · microphone and sound-based Thing ·
-more level types (bando, sewer, mine) · L8CX / laser upgrades as progression · parts editor and new
+more level types (bando, sewer, mine) · tech tree progression (radio, battery, props, sensors, base-station software; DESIGN.md) · parts editor and new
 locomotion (needs the multibody decision recorded in DECISIONS.md first).
