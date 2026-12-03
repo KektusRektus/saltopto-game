@@ -4,3 +4,9 @@
 *.jpg binary
 *.wav binary
 *.ogg binary
+*.glb binary
+*.blend binary
+*.blend1 binary
+*.flac binary
+*.mp3 binary
+*.aup3 binary

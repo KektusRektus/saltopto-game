@@ -54,6 +54,25 @@ Data that already reached the terminal counts even if the robot does not come ba
 - **Parts editor (much later)** — KSP-style assembly of bodies, legs, wheels, props, sensors, payloads with a
   general multibody physics layer. Requires the component architecture to be respected from day one.
 
+## Long-term variety (goal: not repetitive after two minutes)
+Not for VS1, but every VS1 system must leave room for it:
+- **Several enemy types**, each with its own rule (seen = frozen, reacts to light, to sound, to vibration, hunts the
+  radio signal...). Enemies are data plus a behaviour component, not special cases in the world code.
+- **Several weapons and tools** (see Systems), all as payload components.
+- **Several objective types** (retrieve data, photograph something, place a relay or charge, find a person,
+  map a sector...), defined as data and combinable per mission.
+- **Bunker layers**: several floors connected by shafts and stairs, deeper = darker and more dangerous. The terrain
+  must not assume a single floor (today: one heightfield plus primitives; extra floors become primitives).
+- **Animations that hold up in first person**: the operator's view (intro, review, looking up from the screen) shows
+  real models, so creatures and robots need animation that survives a close look, not only sensor-level detail.
+
+## Realistic sound
+Sound is physical, like everything else. The simulation emits **acoustic events** (time, position, energy,
+spectrum class: impact, motor, explosion, voice of the Thing...). The game layer propagates them to each listener:
+the robot's microphone, and the operator outside. Example: a charge detonated deep inside reaches the operator at the
+entrance **late** (distance / 343 m/s, along the corridors rather than through rock), **muffled**, with **echo and
+reverb** shaped by the rooms it passed. Microphone and operator hear the same event differently.
+
 ## Look and sound
 - PS1 style: low internal resolution, vertex snapping, affine texture wobble, ordered dithering, limited
   colour, fog. Camera stills look exactly like the in-sim ESP32-CAM output.

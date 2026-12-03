@@ -49,7 +49,8 @@ game/       Godot project      rendering, UI, input, audio, PS1 look; thin layer
 tests/      xUnit tests        unit, golden (vs JS reference), property and performance tests
 reference/  JS simulation      the browser prototype this game is forked from (read-only)
 tools/      scripts            golden data export and other helpers
-docs/       design, architecture, roadmap
+assets-src/ asset sources  .blend files, raw audio (not imported by Godot; see docs/ASSETS.md)
+docs/       design, architecture, roadmap, assets
 ```
 
 ## When unsure
