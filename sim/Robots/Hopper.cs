@@ -75,6 +75,20 @@ public sealed class Hopper : IHopperSensors
     public Sensors.TofSensor? Tof { get; internal set; }
     /// <summary>Time of the last dToF frame [s] (scheduled by <see cref="World.Step"/>).</summary>
     internal double TofLastTime { get; set; }
+    /// <summary>The radio, if fitted (<see cref="World.FitRadio"/>).</summary>
+    public Radio.RadioLink? Radio { get; internal set; }
+    internal double ChannelLastTime { get; set; }
+    internal double CorrectionLastTime { get; set; }
+
+    /// <summary>Estimator restarts so far (each <see cref="Reset"/>); sent with every frame.</summary>
+    public int ResetCount { get; private set; }
+    /// <summary>The base station's correction currently applied to the estimate, and one waiting to be applied.</summary>
+    public Protocol.MapCorrection? AppliedCorrection { get; private set; }
+    public Protocol.MapCorrection? PendingCorrection { get; private set; }
+    public int CorrectionsApplied { get; private set; }
+
+    /// <summary>A correction arrived over the radio; it is applied while standing. Reference: <c>receiveCorrection</c>.</summary>
+    public void ReceiveCorrection(Protocol.MapCorrection c) => PendingCorrection = c;
 
     // ---- true state (never visible to the firmware)
     /// <summary>Body COM position [m], velocity [m/s] (world).</summary>
@@ -130,6 +144,8 @@ public sealed class Hopper : IHopperSensors
         _footAnchor = null;
         Array.Clear(_hullAnchor);
         _aPrev = Vec3.Zero;
+        ResetCount++; // the estimator restarts from the true pose
+        AppliedCorrection = PendingCorrection = null;
         Armed = true;
         Fallen = Broken = false;
         _fallT = 0;
@@ -183,6 +199,14 @@ public sealed class Hopper : IHopperSensors
             input.Stick = new Vec2(c * w.X - sn * w.Y, sn * w.X + c * w.Y);
         }
         Firmware.Pilot(dt, input);
+        // a map correction from the base station is applied while standing (foot pinned, nothing in flight to upset)
+        if (PendingCorrection is { } pc && clock.ControlTick && Contact && Phase == HopPhase.Locked && Firmware.Sequence != HopSequence.Fire)
+        {
+            Firmware.ApplyCorrection(AppliedCorrection ?? Protocol.MapCorrection.Zero, pc);
+            AppliedCorrection = pc;
+            PendingCorrection = null;
+            CorrectionsApplied++;
+        }
         if (clock.ControlTick) Firmware.Control(clock.ControlDt, input, V);
 
         Props.UpdateLag(dt);
@@ -460,7 +484,7 @@ public sealed class Hopper : IHopperSensors
         double Pp = Props.Power();
         double Pel = P.PowerFlightController + P.PowerEsp + (P.FpvOn ? P.PowerFpv : 0);
         double Ptof = P.PowerTof;
-        double Prad = 0; // radio: arrives with the link (M5)
+        double Prad = Radio?.Power(clock.T) ?? 0;
         double Pcam = P.PowerCameraIdle; // camera: idle draw until the camera is ported (M6)
         double Ptot = Pel + Pp + Pw + Ptof + Prad + Pcam;
         Power = new PowerBreakdown(Pel, Pp, Pw, Ptof, Prad, Pcam);

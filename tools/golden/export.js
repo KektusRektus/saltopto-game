@@ -121,3 +121,27 @@ for (const seed of [1, 7, 42]) { const ter = new S.Terrain(seed, 24, 0.05, 'bunk
   }
   save('tof_bunker7_rng5150', { rngSeed: 5150, terrainSeed: 7, frames, rngAfter: rng() });
 }
+
+// 9. The radio link on its own: the robot moves along a straight line from the spawn through walls for 8 s and
+//    back (truth path, 20 s in all: the stored frames pour out when it is back), the dToF pushes a frame every 1/15 s (sizes from a fixed target-count pattern), the channel updates
+//    every 50 ms and the link runs every 1 ms, with the link's OWN rng (777). Recorded: every delivery, the channel
+//    every 0.5 s, the counters at the end. Also hopLoss between fixed point pairs (no rng).
+{ const ter = new S.Terrain(7, 24, 0.05, 'bunker'), P = S.defaultParams(); P.env = 'bunker';
+  const [sx, sy] = ter.spawn, path = (t0) => { const t = t0 < 8 ? t0 : Math.max(0, 16 - t0), x = sx + 0.45 * t, y = sy + 0.35 * t; return [x, y, ter.height(x, y) + 0.12 + 0.3 * Math.max(0, Math.sin(t * 4))]; };
+  const delivered = [], sim = { t: 0, P, ter, base: ter.base.slice(), relays: [], relayVer: 0, robot: { p: path(0), P },
+    base_receive(f, t) { delivered.push({ seq: f.seq, t, bytes: f.bytes }); }, base_receive_cam() {}, base_receive_laser() {} };
+  const link = new S.Link(sim, S.mulberry32(777)), channel = [];
+  let seq = 0, tofT = 0, chanT = 0;
+  for (let step = 1; step <= 20000; step++) {          // 1 ms steps
+    sim.t = step * 1e-3; sim.robot.p = path(sim.t);
+    if (sim.t - tofT >= 1 / 15) { tofT = sim.t; seq++; const nT = Array.from({ length: 64 }, (_, k) => (k * 7 + seq) % 3); link.push({ t: sim.t, seq, N: 8, nT }); }
+    if (sim.t - chanT >= 0.05) { chanT = sim.t; link.updateChannel(0.05); }
+    link.process(sim.t);
+    if (step % 500 === 0) channel.push({ t: sim.t, rssi: link.rssi, per: link.per, fade: link.fade, obs: link.obsLoss, dist: link.dist, via: link.via, queue: link.queue.length, power: link.radioPower() });
+  }
+  const pairs = [], rp = S.mulberry32(31);
+  for (let i = 0; i < 200; i++) { const a = [ter.o + rp() * ter.size, ter.o + rp() * ter.size, rp() * 3], b = [ter.o + rp() * ter.size, ter.o + rp() * ter.size, rp() * 3], low = rp() < 0.5;
+    const h = link.hopLoss(a, b, low); pairs.push({ a, b, low, rssi: h.rssi, obs: h.obs, d: h.d }); }
+  save('link_bunker7_rng777', { rngSeed: 777, terrainSeed: 7, base: sim.base, baseHeight: P.baseHeight, delivered, channel, pairs,
+    end: { tx: link.tx, rx: link.rx, lost: link.lost, retries: link.retries, bytesRx: link.bytesRx, queue: link.queue.length, txTime: link.txTime } });
+}

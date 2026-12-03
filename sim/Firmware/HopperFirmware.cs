@@ -53,6 +53,20 @@ public sealed class HopperFirmware
         public double Yaw0, Amount, T, Unwrap;
     }
 
+    /// <summary>A map correction from the base station: the estimate moves into the corrected frame, and so do the
+    /// yaw reference and a running scan spin. Reference: <c>Robot.applyCorrection</c>.</summary>
+    internal void ApplyCorrection(Protocol.MapCorrection from, Protocol.MapCorrection to)
+    {
+        double dth = to.Theta - from.Theta;
+        Estimator.ApplyCorrection(from, to);
+        if (_yawRef is not null) _yawRef += dth;
+        if (_spin is { } sp)
+        {
+            sp.Yaw0 += dth;
+            sp.Unwrap += dth;
+        }
+    }
+
     public HopperFirmware(HopperParams p, PropRing props, IHopperSensors io, Estimator estimator)
     {
         _p = p;

@@ -40,6 +40,24 @@ public sealed class Estimator
     public int ClipCount { get; private set; }
     public bool ClippedThisHop { get; private set; }
 
+    /// <summary>Moves the estimate into the base station's corrected map frame: D(x) = Rz(dth)(x - tOld) + tNew.
+    /// Reference: the estimator part of <c>Robot.applyCorrection</c>.</summary>
+    internal void ApplyCorrection(Protocol.MapCorrection from, Protocol.MapCorrection to)
+    {
+        double dth = to.Theta - from.Theta, c = Math.Cos(dth), sn = Math.Sin(dth);
+        Vec3 D(Vec3 p)
+        {
+            Vec3 d = p - from.Translation;
+            return new Vec3(c * d.X - sn * d.Y + to.Translation.X, sn * d.X + c * d.Y + to.Translation.Y, d.Z + to.Translation.Z);
+        }
+        double dz = to.Translation.Z - from.Translation.Z;
+        Position = D(Position);
+        if (_foot is { } f) _foot = D(f);
+        Velocity = new Vec3(c * Velocity.X - sn * Velocity.Y, sn * Velocity.X + c * Velocity.Y, Velocity.Z);
+        Attitude = Quat.FromAxisAngle(Vec3.UnitZ, dth) * Attitude;
+        LastFootZ += dz;
+    }
+
     /// <param name="dt">Estimator period [s].</param>
     /// <param name="io">Sensor readings (the IMU was sampled just before).</param>
     /// <param name="thrustCommandSum">Sum of the commanded prop thrusts [N] (the firmware's own output).</param>

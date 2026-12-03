@@ -50,4 +50,13 @@ public sealed class TofFrame
     public required sbyte[] TrueMaterials { get; init; }
     /// <summary>Per zone and target: 1 if most of its returns came from vegetation.</summary>
     public required byte[] TrueVegetation { get; init; }
+
+    /// <summary>What goes over the radio: everything but the truth.</summary>
+    public Protocol.TofPacket ToPacket(int resetCount, Protocol.MapCorrection? appliedCorrection) => new()
+    {
+        Time = Time, Sequence = Sequence, Zones = Zones, FieldOfView = FieldOfView, Depression = Depression, MountPosition = MountPosition,
+        Ranges = Ranges, Valid = Valid, TargetCount = TargetCount, TargetDistance = TargetDistance, TargetSigma = TargetSigma,
+        TargetSignal = TargetSignal, TargetReflectance = TargetReflectance, EstimatedPosition = EstimatedPosition,
+        EstimatedAttitude = EstimatedAttitude, GyroRate = GyroRate, ResetCount = resetCount, AppliedCorrection = appliedCorrection,
+    };
 }
