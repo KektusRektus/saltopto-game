@@ -27,3 +27,21 @@ for (const env of ['bando', 'bunker']) {
 // 4. Level generation: the bunker's open grid and prims for a few seeds
 for (const seed of [1, 7, 42]) { const ter = new S.Terrain(seed, 24, 0.05, 'bunker');
   save('level_bunker_' + seed, { prims: ter.prims.map((p) => ({ type: p.type, kind: p.kind, c: p.c, e: p.e, R: p.R, a: p.a, r: p.r, hl: p.hl, mat: p.mat })), size: ter.size }); }
+
+// 5. Math helpers and the JS engine's libm on reproducible inputs. Catches last-bit differences between
+//    V8 and .NET (Math.hypot, sin, cos, atan2, ...) before they show up as unexplained drift in physics.
+{ const rng = S.mulberry32(2024), r = (a, b) => a + (b - a) * rng();
+  const v3 = () => [r(-3, 3), r(-3, 3), r(-3, 3)], qn = () => { const q = [r(-1, 1), r(-1, 1), r(-1, 1), r(-1, 1)]; const l = Math.hypot(...q); return q.map((x) => x / l); };
+  const cases = [];
+  for (let i = 0; i < 200; i++) {
+    const a = v3(), b = v3(), q1 = qn(), q2 = qn(), ang = r(-7, 7), yaw = r(-4, 4), pitch = r(-1.6, 1.6), roll = r(-4, 4), x = r(-10, 10), y = r(-10, 10), u = r(1e-9, 1);
+    const M = S.qmat(q1);
+    cases.push({ a, b, q1, q2, ang, yaw, pitch, roll, x, y, u,
+      hypot2: Math.hypot(a[0], a[1]), hypot3: Math.hypot(...a), hypot4: Math.hypot(...q1),
+      qmul: S.qmul(q1, q2), qaxis: S.qaxis(a, ang), qmat: M, mv: S.mv(M, b), mtv: S.mtv(M, b),
+      euler: S.eulerOf(q1), yaw_of: S.yawOf(q1), rotZYX: S.rotZYX(yaw, pitch, roll),
+      sin: Math.sin(x), cos: Math.cos(x), atan2: Math.atan2(y, x), asin: Math.asin(x / 10), sqrt: Math.sqrt(Math.abs(x)), log: Math.log(u), exp: Math.exp(x) });
+  }
+  const edge = [[0, 0, 0], [3, 4, 0], [1e-200, 1e-200, 1e-200], [1e200, 1e200, 1e200], [-2, 0, 5e-324], [1, 1e-17, 1e-17]];
+  save('math_seed2024', { cases, hypotEdge: edge.map((e) => ({ in: e, out: Math.hypot(...e) })) });
+}
