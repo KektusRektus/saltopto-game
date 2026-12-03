@@ -114,8 +114,8 @@ public class MathGoldenTests
 
     /// <summary>
     /// sin, cos, atan2, exp... come from the platform's libm in .NET and from V8's fdlibm port in the reference.
-    /// They differ by 1-2 ulp (measured 2026-12-03 on Windows). Whether to port V8's libm for bit-exact,
-    /// cross-platform results is an open question in docs/DECISIONS.md; until then these bounds document the gap.
+    /// They differ by 1-2 ulp (measured 2026-12-03 on Windows). This gap is accepted (docs/DECISIONS.md),
+    /// so these bounds document it rather than fail on it.
     /// </summary>
     [Fact]
     public void Libm_functions_are_within_2_ulp()
