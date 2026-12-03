@@ -3,6 +3,9 @@
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <RootNamespace>Saltopto.Sim</RootNamespace>
+    <!-- Always optimised: Godot and `dotnet test` build Debug, and the 20 kHz physics needs the JIT's optimiser.
+         RyuJIT does not change floating-point results when optimising, so golden tests are unaffected. -->
+    <Optimize>true</Optimize>
   </PropertyGroup>
   <ItemGroup>
     <!-- Protocol/ is its own project; keep its sources and build output out of this one. -->

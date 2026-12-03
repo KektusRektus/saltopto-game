@@ -21,6 +21,9 @@ public static class MathUtil
         return c - 0.5 > x ? c - 1 : c;
     }
 
+    /// <summary>JS <c>Math.sign(x)</c>: -1, 1, or x itself for 0, -0 and NaN (System.Math.Sign throws on NaN).</summary>
+    public static double JsSign(double x) => x > 0 ? 1 : x < 0 ? -1 : x;
+
     /// <summary>JS <c>Math.sign(x) || 1</c>: the sign, with 0 and NaN mapped to 1.</summary>
     public static double SignOrOne(double x) => x > 0 ? 1 : x < 0 ? -1 : 1;
 
