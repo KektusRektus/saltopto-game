@@ -11,10 +11,14 @@ namespace Saltopto.Tests.Performance;
 /// <summary>
 /// Budget (docs/ARCHITECTURE.md): one robot &lt; 2 ms per 60 Hz frame, i.e. 333 physics ticks in 2 ms, i.e. at least
 /// 166 667 ticks per second. Measured while hopping (contacts, winch, flight).
+/// The budget is about a player's machine. Shared CI runners (GitHub sets CI=true) are about half as fast and noisy,
+/// so there only a coarse regression guard applies (DECISIONS.md).
 /// </summary>
 public class HopperBenchmarkTests
 {
     private const double BudgetTicksPerSecond = 1.0 / 60 / World.Dt / 2e-3; // 166 667
+    private const double CiGuardTicksPerSecond = 3 / World.Dt; // 3x real time = 60 000
+    private static bool OnCi => System.Environment.GetEnvironmentVariable("CI") == "true";
     private readonly ITestOutputHelper _out;
     public HopperBenchmarkTests(ITestOutputHelper output) => _out = output;
 
@@ -38,8 +42,10 @@ public class HopperBenchmarkTests
     public void One_hopper_runs_within_the_frame_budget()
     {
         double ticks = Measure(1, 4);
-        _out.WriteLine($"1 robot: {ticks:F0} ticks/s = {ticks * World.Dt:F1}x real time (budget {BudgetTicksPerSecond:F0})");
-        Assert.True(ticks > BudgetTicksPerSecond, $"{ticks:F0} ticks/s is below the budget of {BudgetTicksPerSecond:F0}");
+        double required = OnCi ? CiGuardTicksPerSecond : BudgetTicksPerSecond;
+        _out.WriteLine($"1 robot: {ticks:F0} ticks/s = {ticks * World.Dt:F1}x real time (budget {BudgetTicksPerSecond:F0}" +
+                       (OnCi ? $", CI guard {CiGuardTicksPerSecond:F0})" : ")"));
+        Assert.True(ticks > required, $"{ticks:F0} ticks/s is below {required:F0}");
     }
 
     [Fact]
