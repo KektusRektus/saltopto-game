@@ -1,0 +1,6 @@
+node_modules/
+bin/
+obj/
+.godot/
+*.user
+.vs/

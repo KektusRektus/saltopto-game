@@ -1,0 +1,20 @@
+# Roadmap to VS1
+
+Each milestone ends with: tests green, a short demo Patrik can run, a commit tagged `m<N>`.
+
+| # | Milestone | Done when |
+|---|-----------|-----------|
+| M0 | **Setup** | Repo on GitHub, GPLv3 `LICENSE`, solution with `sim/`, `base/`, `sim/Protocol`, `tests/`, empty Godot .NET project in `game/`, CI running `dotnet test` and headless Godot. |
+| M1 | **Math, RNG, golden harness** | Vector/quaternion helpers, `Rng` matches `rng_mulberry32_12345` exactly, golden JSON loader in tests. |
+| M2 | **Terrain + bunker generator** | Port of `Terrain` and `genBunker`; `level_bunker_*` golden tests exact; Godot draws the level (debug view). |
+| M3 | **Hopper physics** | `Robot` body, `HopperLeg`, `PropRing`, battery; `hop_*` golden tests; benchmark ≥ 20 kHz with margin. Godot shows the robot hopping under keyboard control (debug "truth" camera). |
+| M4 | **Sensors + firmware** | `Imu`, `ToF8x8` (golden `tof_bunker_seed7`), Mahony estimator, hop controller, assists (lean, point-and-click). |
+| M5 | **Link + base station map** | Radio model, packets, `Saltopto.Base` mapper and scan matcher; terminal shows the live point cloud from packets only. |
+| M6 | **Camera, laser, terminal UI** | `Esp32Cam` stills with PS1 look, laser sweep, photo strip, telemetry panels, hop preview. |
+| M7 | **Horror + objective** | The Thing, strobe payload, objective, battery/link/destruction failure states, after-mission review. |
+| M8 | **Operator intro + VS1 build** | First-person intro (throw, walk, sit, screen goes fullscreen), sound pass, Windows build for friends, playtest notes. |
+
+## After VS1 (not now)
+Squad of 4 and relays as a gameplay system · more tools and weapons · microphone and sound-based Thing ·
+more level types (bando, sewer, mine) · L8CX / laser upgrades as progression · parts editor and new
+locomotion (needs the multibody decision recorded in DECISIONS.md first).

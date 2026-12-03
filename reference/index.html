@@ -1,0 +1,1460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saltopto bando sim</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: an instrument bench - calm, exact, every number earns its place.
+IDEA: a ground-station console beside a window onto the real site.
+PICTURE: the split 3D view itself, edge to edge, map left, reality right.
+COLOUR and TYPE: graphite console, white datasheet panel, cobalt for the map/robot belief, terracotta for truth. Space Grotesk titles, Inter tabular numbers.
+LAYOUT: views fill the screen, telemetry datasheet column at right (drawer on narrow screens).
+*/
+:root{color-scheme:light dark;
+ --bg:light-dark(#eef0f3,#0c0e11);--panel:light-dark(#ffffff,#14171c);--ink:light-dark(#11141a,#e7eaef);
+ --mut:light-dark(#5d6672,#8f99a6);--line:light-dark(#e1e5ea,#252a32);--cob:light-dark(#1d4ed8,#6b93ff);
+ --truth:light-dark(#c2410c,#f08a5d);--ok:light-dark(#0a7a3d,#3ccf7e);--warn:light-dark(#a15c00,#f2b544);--bad:light-dark(#b42318,#ff6b5e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;overflow:hidden}
+#app{display:grid;grid-template-columns:minmax(0,1fr) 330px;height:100vh}
+#views{position:relative;overflow:hidden;background:#0c0f14}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none}
+.vlab{position:absolute;top:10px;font:600 13px/1 'Space Grotesk',sans-serif;letter-spacing:.01em;padding:7px 10px;border-radius:6px;background:rgba(10,13,18,.72);color:#e9edf3;pointer-events:none;display:flex;gap:8px;align-items:center}
+.vlab small{font:500 12px Inter;color:#9fb0c6}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin:0 3px 0 6px}
+.dot{width:8px;height:8px;border-radius:50%;background:#3ccf7e;display:inline-block}
+#split{position:absolute;top:0;bottom:0;width:2px;background:#000;left:50%;pointer-events:none}
+#keys{position:absolute;left:10px;bottom:10px;right:10px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}
+#keys span{font-size:12px;color:#dfe5ee;background:rgba(10,13,18,.72);padding:4px 7px;border-radius:5px}
+#keys b{font-weight:600;color:#fff;background:#2a3140;border-radius:3px;padding:0 5px;margin-right:4px}
+#toast{position:absolute;left:50%;top:52px;transform:translateX(-50%);background:rgba(10,13,18,.85);color:#fff;padding:8px 14px;border-radius:8px;font-weight:500;opacity:0;transition:opacity .3s;pointer-events:none}
+#stickViz{position:absolute;right:12px;top:48px;width:64px;height:64px;pointer-events:none}
+#lost{position:absolute;left:0;top:0;width:50%;height:100%;display:none;align-items:center;justify-content:center;flex-direction:column;pointer-events:none;color:#ff6b5e;font:700 28px 'Space Grotesk';letter-spacing:.2em;background:repeating-linear-gradient(0deg,rgba(255,255,255,.035) 0 2px,rgba(0,0,0,0) 2px 4px);animation:flick .12s infinite}
+#lost small{font:500 12px Inter;letter-spacing:.05em;color:#c9a7a3;margin-top:6px}
+@keyframes flick{0%{opacity:.85}50%{opacity:1}100%{opacity:.75}}
+#camBox.big canvas{width:320px;height:240px}
+#camBox{position:absolute;left:10px;bottom:92px;background:rgba(10,13,18,.78);border-radius:6px;padding:6px;pointer-events:none;display:none}
+#camBox canvas{display:block;width:160px;height:120px;image-rendering:pixelated;border-radius:3px}
+#camCap{font:500 11px Inter;color:#b8c3d2;margin-top:4px}
+#status{position:absolute;right:10px;top:10px;font:600 13px 'Space Grotesk';padding:7px 10px;border-radius:6px;background:rgba(10,13,18,.72);color:#fff;pointer-events:none}
+#loading{position:absolute;inset:0;display:grid;place-items:center;background:#0c0f14;color:#e7eaef;font:500 16px Inter;z-index:5}
+aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;overscroll-behavior:contain}
+aside header{padding:14px 16px 10px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:2}
+aside h1{font:600 20px/1.1 'Space Grotesk',sans-serif;margin:0 0 4px}
+aside header p{margin:0;color:var(--mut);font-size:12.5px}
+details{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;list-style:none;padding:10px 16px;font:600 13.5px 'Space Grotesk',sans-serif;display:flex;justify-content:space-between;align-items:center}
+summary::-webkit-details-marker{display:none}
+summary::after{content:'+';color:var(--mut);font:500 16px Inter}
+details[open] summary::after{content:'–'}
+table{width:100%;border-collapse:collapse;margin:0 0 8px}
+td{padding:2.5px 16px;font-size:12.5px;border:0}
+td:first-child{color:var(--mut);padding-right:4px}
+td:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:500}
+.t{color:var(--truth)}.e{color:var(--cob)}.ok{color:var(--ok)}.wa{color:var(--warn)}.ba{color:var(--bad)}
+.ctl{padding:4px 16px 12px;display:grid;gap:10px}
+.ctl label{display:grid;gap:4px;font-size:12.5px;color:var(--mut)}
+.ctl label span{display:flex;justify-content:space-between;color:var(--ink)}
+.ctl label output{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:500}
+input[type=range]{width:100%;accent-color:var(--cob);height:28px}
+select,button{font:500 13.5px Inter;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px;min-height:40px}
+button{cursor:pointer}button:hover{border-color:var(--cob)}
+select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--cob);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 120px}
+.chk{display:flex!important;grid-template-columns:none;align-items:center;gap:8px;color:var(--ink)!important}
+.chk input{width:18px;height:18px;accent-color:var(--cob)}
+.note{color:var(--mut);font-size:12px;padding:0 16px 12px;margin:0}
+#bars{padding:2px 16px 10px;display:grid;gap:5px}
+.bar{display:grid;grid-template-columns:92px 1fr 52px;gap:8px;align-items:center;font-size:12px}
+.bar i{display:block;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.bar i b{display:block;height:100%;background:var(--cob);border-radius:4px}
+.bar em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+#drawerBtn{display:none}
+@media (max-width:900px){
+ #app{grid-template-columns:1fr}
+ aside{position:absolute;right:0;top:0;bottom:0;width:min(340px,92vw);transform:translateX(100%);transition:transform .25s;z-index:4;box-shadow:-8px 0 24px rgba(0,0,0,.35)}
+ aside.open{transform:none}
+ #drawerBtn{display:block;position:absolute;right:10px;bottom:54px;z-index:3;background:#1d4ed8;color:#fff;border:0}
+ #keys span:nth-child(n+7){display:none}
+}
+@media (prefers-reduced-motion:reduce){aside{transition:none}#toast{transition:none}}
+</style>
+</head>
+<body>
+<div id="app">
+ <div id="views">
+  <div id="loading">Building the site and the robot…</div>
+  <canvas id="c" tabindex="0" aria-label="Split 3D view: base-station map on the left, real site on the right"></canvas>
+  <div id="split"></div>
+  <div class="vlab" id="labL" style="left:10px"><span class="dot" id="linkDot"></span>Base station map <small id="labLs">received over ESP-NOW</small></div>
+  <div class="vlab legend" id="legend" style="left:10px;top:44px;font:500 12px Inter">Height: low → high</div>
+  <div class="vlab" id="labR">Reality <small id="labRs">orbit camera</small></div>
+  <div id="status">LOCKED</div>
+  <div id="lost"><b>SIGNAL LOST</b><small id="lostS">no packets</small></div>
+  <div id="camBox"><canvas id="camCv" width="160" height="120"></canvas><div id="camCap">ESP32-CAM · thumbnail as received</div></div>
+  <svg id="stickViz" viewBox="-1.2 -1.2 2.4 2.4" aria-label="Stick position"><circle r="1" fill="rgba(10,13,18,.72)" stroke="#8f99a6" stroke-width=".04"/><line x1="-1" y1="0" x2="1" y2="0" stroke="#3a4250" stroke-width=".03"/><line x1="0" y1="-1" x2="0" y2="1" stroke="#3a4250" stroke-width=".03"/><circle id="stickDot" r=".16" fill="#6b93ff"/></svg>
+  <div id="toast"></div>
+  <div id="keys">
+   <span><b>W A S D</b>hold to hop</span><span><b>J</b>hop in place</span><span><b>Space</b>static scan</span><span><b>B</b>winch</span><span><b>Q E</b>turn</span>
+   <span><b>R</b>reset · <b>⇧R</b> spawn · <b>U</b> roof</span><span><b>C</b>camera</span><span><b>F</b>ToF rays</span><span><b>T</b>truth path</span>
+   <span><b>M</b>landing mode</span><span><b>G</b>pose source</span><span><b>Click map</b>go there</span><span><b>O</b>explore</span><span><b>Y</b>drop relay</span><span><b>L</b>operator view</span><span><b>H</b>hop preview</span><span><b>K</b>laser sweep</span><span><b>N</b>map layers</span><span><b>V</b>colour</span><span><b>X</b>arm</span><span><b>P</b>pause</span><span><b>1–4</b>speed</span><span><b>[ ]</b>ToF tilt</span>
+  </div>
+  <button id="drawerBtn">Telemetry</button>
+ </div>
+ <aside id="panel">
+  <header><h1>Saltopto in the bando</h1><p>One-legged hopper with a forward 8×8 dToF in an abandoned building. Left: what the base station has built from received packets. Right: the site as it is.</p></header>
+  <div id="tele"></div>
+  <details open><summary>Piloting</summary>
+   <div class="ctl">
+    <label><span>Max hop lean <output id="o_lean">12°</output></span><input id="s_lean" type="range" min="2" max="20" step="1" value="12"></label>
+    <label><span>Stick speed (keys) <output id="o_rate">3.0 /s</output></span><input id="s_rate" type="range" min="0.5" max="12" step="0.5" value="3"></label>
+    <label><span>Expo <output id="o_expo">0.40</output></span><input id="s_expo" type="range" min="0" max="1" step="0.05" value="0.4"></label>
+    <div class="row">
+     <label>Gait (hold WASD)<select id="s_gait"><option value="chain" selected>Chained hops</option><option value="stop">Stop and settle each hop</option><option value="pogo">Pogo: wind in flight (experimental)</option></select></label>
+     <label>Landing<select id="s_land"><option value="estimator" selected>Velocity estimate</option><option value="mirror">Mirror lean (radio only)</option></select></label>
+    </div>
+    <div class="row">
+     <label>Scan spin in flight<select id="s_spin"><option value="0">Off</option><option value="360">One turn</option><option value="720">Two turns</option></select></label>
+     <label>Static scan (hold Space)<select id="s_scan"><option value="90">90°/s</option><option value="180" selected>180°/s</option><option value="360">360°/s</option><option value="720">720°/s (tiles the FOV at 15 Hz)</option><option value="1440">1440°/s (on the edge)</option></select></label>
+    </div>
+    <div class="row">
+     <label>Hop angle (autonomy)<select id="s_alean"><option value="1">Adaptive</option><option value="0">Fixed (slider)</option></select></label>
+     <label>Out of range, keep going<select id="s_lost"><option value="10">10 s</option><option value="20" selected>20 s</option><option value="40">40 s</option><option value="90">90 s</option></select></label>
+     <label>Exploration scanning<select id="s_exspin"><option value="stop">stop and scan at each frontier</option><option value="continuous" selected>spin all the time</option></select></label>
+     <label>Hide cells below confidence<input id="s_minconf" type="range" min="0" max="0.6" step="0.02" value="0.12"><span id="s_minconf_v">0.12</span></label>
+     <label><input type="checkbox" id="s_outl" checked> Drop statistical outliers (few neighbours / off the local plane)</label>
+     <label><input type="checkbox" id="s_layers" checked> Suppress doubled layers (keep the better-supported copy)</label>
+     <label><input type="checkbox" id="s_smooth" checked> Snap points onto fitted planes</label>
+     <label><input type="checkbox" id="s_prio" checked> Mesh: most trusted triangle wins where they overlap</label>
+    </div>
+    <div class="row">
+     <label>Pose source<select id="s_pose"><option value="imu">IMU + leg dead reckoning</option><option value="truth">Ground truth</option></select></label>
+    </div>
+    <p class="note" style="padding:0">Click the map to send the robot somewhere (it plans, explores towards an unseen goal, and if the link drops it carries on for the set time, then retraces its steps). Hold Space to hop in place while spinning (static scan). Hold W A S D to hop in that direction; the stick ramps up while a key is held (speed) and is shaped by the expo curve. A gamepad's left stick works too where the browser allows it.</p>
+   </div>
+  </details>
+  <details open><summary>Airframe</summary>
+   <div class="ctl">
+    <div class="row">
+     <label>Props<select id="s_air"><option value="ring">Ring: 4 tangential props</option><option value="shuttle">Shuttlecock: X props, canted</option></select></label>
+     <label>Idle when calm<select id="s_idle"><option value="adaptive">Adaptive (0.5 g)</option><option value="fixed">Fixed (2 g)</option></select></label>
+    </div>
+    <label><span>Shuttlecock cant (+ outward) <output id="o_cant">-15°</output></span><input id="s_cant" type="range" min="-40" max="40" step="1" value="-15"></label>
+    <div class="row">
+     <label>Motors<select id="s_mot"><option value="0.20">0802, ~20 g each (T/W 1.45)</option><option value="0.30">1103 class, ~30 g (T/W 2.2)</option></select></label>
+     <label>Fall brake (shuttle)<select id="s_desc"><option value="540">On, spin 540°/s</option><option value="360">On, spin 360°/s</option><option value="0">On, no spin</option><option value="off">Off</option></select></label>
+    </div>
+    <label><span>Leg force line off COM <output id="o_off">0.5 mm</output></span><input id="s_off" type="range" min="0" max="4" step="0.25" value="0.5"></label>
+    <div class="row">
+     <label>Ratchet<select id="s_tooth"><option value="0.0002">Roller clutch (0.2 mm)</option><option value="0.0015">Pawl, 1.5 mm teeth</option></select></label>
+     <label class="chk" style="align-self:end"><input id="s_ff" type="checkbox" checked>Gravity feed-forward</label>
+    </div>
+   </div>
+  </details>
+  <details open><summary>Sensor, link and map</summary>
+   <div class="ctl">
+    <label><span>ToF tilt down <output id="o_dep">15°</output></span><input id="s_dep" type="range" min="-10" max="45" step="1" value="15"></label>
+    <div class="row">
+     <label>ToF mode<select id="s_zones"><option value="8">8×8 @ 15 Hz</option><option value="4">4×4 @ 60 Hz</option></select></label>
+     <label>dToF chip<select id="s_tofchip"><option value="L5">VL53L5CX</option><option value="L8">VL53L8CX</option></select></label>
+     <label>Ranging mode<select id="s_tofmode"><option value="auto">Autonomous (set integration)</option><option value="cont">Continuous (whole frame)</option></select></label>
+     <label>Integration time<select id="s_tofint"><option value="0.005">5 ms</option><option value="0.01">10 ms</option><option value="0.02" selected>20 ms</option><option value="0.04">40 ms</option></select></label>
+     <label>Ambient light<select id="s_amb"><option value="4">Indoor (4 m)</option><option value="2.5">Overcast (2.5 m)</option><option value="1.2">Direct sun (1.2 m)</option></select></label>
+    </div>
+    <div class="row">
+     <label>Colour by<select id="s_color"><option value="height">Height</option><option value="class">Surface / vegetation</option><option value="spread">Range spread (sigma)</option><option value="foot">Detail (footprint)</option><option value="conf">Confidence / echoes</option><option value="refl">Reflectance</option><option value="photo">Photo colour (camera)</option><option value="camclass">Camera labels only</option><option value="texture">Photo textures (projected)</option></select></label>
+     <label>Texture photos<select id="s_texsrc"><option value="thumb">Live thumbnails (80×60 over radio)</option><option value="sd">Full photos from the SD card (after the run)</option></select></label>
+    </div>
+    <div class="row">
+     <label class="chk" style="align-self:end"><input id="s_cone" type="checkbox" checked>Carve whole zone cones</label>
+     <label>Point / vertex cell<select id="s_cell"><option value="0.005">5 mm (slow)</option><option value="0.01">1 cm</option><option value="0.02">2 cm</option><option value="0.03">3 cm</option><option value="0.05" selected>5 cm</option><option value="0.1">10 cm</option></select></label>
+     <label>Map shows<select id="s_mview"><option value="both">Surface + cells</option><option value="mesh">Surface</option><option value="points">Cells (fused points)</option><option value="raw">Raw measurements</option><option value="rawmesh">Surface + raw</option><option value="surfels">Surfels (oriented discs)</option><option value="surfmesh">Surface + surfels</option></select></label>
+    </div>
+    <label><span>Base station TX power <output id="o_tx">19.5 dBm</output></span><input id="s_tx" type="range" min="0" max="20" step="0.5" value="19.5"></label>
+    <div class="row">
+     <label>Camera (ESP32-CAM)<select id="s_cam"><option value="qqvga">On, 160×120</option><option value="qvga">On, 320×240</option><option value="off">Off</option></select></label>
+     <label>Flash LED<select id="s_led"><option value="auto">Auto (in the dark)</option><option value="on">Always</option><option value="off">Off</option></select></label>
+    </div>
+    <div class="row">
+     <label>Take photos<select id="s_camw"><option value="both">Apex while hopping, else standing</option><option value="stance">Only standing</option><option value="apex">Only at apex</option></select></label>
+     <label class="chk" style="align-self:end"><input id="s_camf" type="checkbox" checked>Fuse camera labels</label>
+    </div>
+    <div class="row">
+     <label class="chk"><input id="s_camp" type="checkbox" checked>Pause the scan spin for apex photos</label>
+    </div>
+    <div class="row">
+     <label class="chk" style="align-self:end"><input id="s_laser" type="checkbox" checked>Laser line module (1 mW, red)</label>
+     <label>Laser camera mode<select id="s_lres"><option value="cif">400×300 · ~12 fps</option><option value="svga" selected>800×600 · ~5 fps</option><option value="uxga">1600×1200 · ~1.5 fps</option></select></label>
+    </div>
+    <div class="row">
+     <label>Laser–camera baseline<select id="s_lb"><option value="0.03">3 cm</option><option value="0.05" selected>5 cm</option><option value="0.08">8 cm</option></select></label>
+     <label>Sweep step<select id="s_lstep"><option value="0.25">0.25°</option><option value="0.5" selected>0.5°</option><option value="1">1°</option></select></label>
+    </div>
+    <div class="row">
+     <label>Sweep sector<select id="s_lsec"><option value="60">60°</option><option value="90" selected>90°</option><option value="180">180°</option><option value="360">360°</option></select></label>
+     <label>Calibration<select id="s_lcal"><option value="perfect">Perfect</option><option value="typical" selected>Typical (±0.5 mm, ±0.1°)</option><option value="sloppy">Sloppy (±2 mm, ±0.5°)</option></select></label>
+    </div>
+    <label class="chk"><input id="s_lpts" type="checkbox" checked>Show laser points on the map</label>
+    <label class="chk"><input id="s_sm" type="checkbox" checked>Scan matching at the base station (ICP to the map)</label>
+    <label class="chk"><input id="s_loop" type="checkbox" checked>Loop closure (fix the whole path on a revisit)</label>
+    <label class="chk"><input id="s_up" type="checkbox" checked>Send the correction back to the robot</label>
+    <label class="chk"><input id="s_sf" type="checkbox" checked>Store and forward when the link drops</label>
+    <label class="chk"><input id="s_fpv" type="checkbox" checked>Analog FPV video on (1.5 W)</label>
+   </div>
+  </details>
+  <details><summary>Environment</summary>
+   <div class="ctl">
+    <div class="row">
+     <label>Site<select id="s_env"><option value="bando">Bando ruin (daylight)</option><option value="bunker">Bunker (procedural, no light)</option></select></label>
+     <label>Light<select id="s_light"><option value="auto">Auto for the site</option><option value="day">Some daylight</option><option value="dark">Pitch dark</option></select></label>
+    </div>
+    <div class="row">
+     <label>Inhabitants (bunker)<select id="s_things"><option value="0">None</option><option value="1" selected>One</option><option value="2">Two</option><option value="3">Three</option></select></label>
+     <label class="chk" style="align-self:end"><input id="s_cut" type="checkbox" checked>Cut the ceiling off the map</label>
+    </div>
+    <label><span>Wind <output id="o_wind">0 m/s</output></span><input id="s_wind" type="range" min="0" max="8" step="0.5" value="0"></label>
+    <label><span>Wind from <output id="o_wdir">270°</output></span><input id="s_wdir" type="range" min="0" max="355" step="5" value="270"></label>
+    <div class="row"><button id="b_reset">Reset robot</button><button id="b_map">Clear map</button><button id="b_seed">New site</button></div>
+   </div>
+   <p class="note">Material reflectance, sunlight range and radio losses are assumptions, not measurements. ToF zones report the closest return in the zone.</p>
+  </details>
+ </div>
+ </aside>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="core.js"></script>
+<script>
+{
+const S = window.Saltopto, DEG = S.DEG;
+const $ = (id) => document.getElementById(id);
+const canvas = $('c');
+let sim, seed = 7;
+window.saltoptoSim = () => sim; // console access for tinkering
+
+// ------------------------------------------------------------ renderer
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.shadowMap.enabled = true;
+renderer.localClippingEnabled = true;
+const clipPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 1e6);
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.setScissorTest(true);
+
+const cam = new THREE.PerspectiveCamera(50, 1, 0.01, 200);
+cam.up.set(0, 0, 1);
+cam.position.set(0.7, -3.7, 1.1);
+const controls = new THREE.OrbitControls(cam, canvas);
+controls.target.set(0, -2, 0.1);
+controls.enableDamping = true; controls.dampingFactor = 0.12;
+controls.minDistance = 0.15; controls.maxDistance = 40;
+const fpvCam = new THREE.PerspectiveCamera(105, 1, 0.005, 120);
+fpvCam.up.set(0, 0, 1);
+
+// ------------------------------------------------------------ world scene
+const world = new THREE.Scene();
+const SKY_TOP = new THREE.Color(0x6f9fd6), SKY_HOR = new THREE.Color(0xd9e4ee);
+world.fog = new THREE.Fog(0xcdd9e4, 14, 42);
+{
+  const g = new THREE.SphereGeometry(90, 32, 16);
+  const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { top: { value: SKY_TOP }, hor: { value: SKY_HOR } },
+    vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+    fragmentShader: 'uniform vec3 top; uniform vec3 hor; varying vec3 vP; void main(){ float h = clamp(normalize(vP).z*1.6,0.0,1.0); gl_FragColor = vec4(mix(hor, top, pow(h,0.7)),1.0);}' });
+  const sky = new THREE.Mesh(g, m); sky.rotation.x = 0; sky.renderOrder = -1; world.add(sky);
+  world.userData.sky = sky;
+}
+world.add(new THREE.HemisphereLight(0xdbe8ff, 0x5a4a3a, 0.75));
+const sun = new THREE.DirectionalLight(0xfff0dc, 2.4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 0.5, far: 40 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.015;
+world.add(sun); world.add(sun.target);
+const SUN_DIR = new THREE.Vector3(0.55, -0.45, 0.7).normalize();
+const hemi = world.children.find((o) => o.isHemisphereLight);
+// the robot's white LED: a dim headlamp in the dark, a flash when it takes a photo
+const lamp = new THREE.SpotLight(0xfff4e6, 0, 9, 0.62, 0.55, 2); lamp.castShadow = true; lamp.shadow.mapSize.set(512, 512);
+const lampT = new THREE.Object3D(); world.add(lamp); world.add(lampT); lamp.target = lampT;
+let thingMeshes = [], relayW = [], relayM = null, flashUntil = 0, lastPhotoT = -1;
+function isDark() { return sim.P.light === 'dark' || (sim.P.light === 'auto' && sim.ter.kind === 'bunker'); }
+function buildThings() {
+  thingMeshes.forEach((m) => world.remove(m)); thingMeshes = [];
+  for (const th of sim.things) {
+    const g = new THREE.Group(), mat = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.95 });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.2, 1.25, 10), mat); body.rotation.x = Math.PI / 2; body.position.z = -0.12; g.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), mat); head.position.z = 0.6; head.scale.set(0.85, 0.85, 1.25); g.add(head);
+    const eyeM = new THREE.MeshBasicMaterial({ color: 0xffe0c0 });
+    [-0.05, 0.05].forEach((y) => { const e = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 4), eyeM); e.position.set(0.13, y, 0.64); g.add(e); g.userData.eyes = (g.userData.eyes || []).concat(e); });
+    g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    world.add(g); thingMeshes.push(g);
+  }
+}
+function buildRelays() {
+  relayW.forEach((m) => world.remove(m)); relayW = [];
+  if (relayM) { mapS.remove(relayM); relayM = null; }
+  relayM = new THREE.Group(); mapS.add(relayM);
+  const L = sim.link;
+  sim.relays.forEach((q, i) => {
+    const g = new THREE.Group();
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.025), new THREE.MeshStandardMaterial({ color: 0x2b2f36 })); box.position.z = -0.045; g.add(box);
+    const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.002, 0.08, 4), new THREE.MeshStandardMaterial({ color: 0x111111 })); ant.rotation.x = Math.PI / 2; ant.position.z = 0.0; g.add(ant);
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.006, 6, 4), new THREE.MeshBasicMaterial({ color: 0x3ccf7e })); led.position.set(0.02, 0, -0.03); g.add(led); g.userData.led = led;
+    g.position.set(...q.p); world.add(g); relayW.push(g);
+    const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.07), new THREE.MeshBasicMaterial({ color: 0x5ee6ff })); m.position.set(...q.p); relayM.add(m);
+  });
+  // links back towards the base, coloured by the bottleneck signal
+  if (L.nodeLinks && L.nodes) for (const lk of L.nodeLinks) {
+    const a = L.nodes[lk.from], b = L.nodes[lk.to];
+    const c = lk.rssi > -80 ? 0x3ccf7e : lk.rssi > -90 ? 0xf2b544 : 0xff6b5e;
+    const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a), new THREE.Vector3(...b)]), new THREE.LineDashedMaterial({ color: c, dashSize: 0.1, gapSize: 0.07 }));
+    ln.computeLineDistances(); relayM.add(ln);
+  }
+  view.relayVer = sim.relayVer; view.relayLinkVer = L.relVer;
+}
+function updDark() {
+  const dark = isDark(), r = sim.robot;
+  hemi.intensity = dark ? 0.012 : 0.75; sun.intensity = dark ? 0 : 2.4; sun.castShadow = !dark;
+  world.userData.sky.visible = !dark;
+  world.fog.color.setHex(dark ? 0x000000 : 0xcdd9e4); world.fog.near = dark ? 3 : 14; world.fog.far = dark ? 11 : 42;
+  renderer.setClearColor(dark ? 0x000000 : 0x000000);
+  // headlamp along the camera axis
+  const R = S.qmat(r.q), cd = Math.cos(sim.P.tofDep), sd = Math.sin(sim.P.tofDep);
+  const o = S.mv(R, sim.P.tofPos), f = S.mv(R, [cd, 0, -sd]);
+  lamp.position.set(r.p[0] + o[0], r.p[1] + o[1], r.p[2] + o[2]); lampT.position.set(lamp.position.x + f[0], lamp.position.y + f[1], lamp.position.z + f[2]);
+  if (sim.cam.lastT !== lastPhotoT) { lastPhotoT = sim.cam.lastT; if (sim.cam.timing && sim.cam.timing.led) flashUntil = performance.now() + 90; }
+  const flash = performance.now() < flashUntil;
+  lamp.intensity = flash ? 22 : dark ? 1.6 : 0;
+  // things
+  sim.things.forEach((th, i) => { const g = thingMeshes[i]; if (!g) return; g.position.set(th.p[0], th.p[1], th.p[2]); const to = Math.atan2(r.p[1] - th.p[1], r.p[0] - th.p[0]); g.rotation.z = to; (g.userData.eyes || []).forEach((e) => (e.visible = flash || !dark)); });
+  // relays: blink, rebuild when the chain changes
+  if (view.relayVer !== sim.relayVer || view.relayLinkVer !== sim.link.relVer) buildRelays();
+  relayW.forEach((g, i) => { g.userData.led.visible = ((performance.now() / 600 + i * 0.3) % 1) < 0.15; });
+  // signal lost
+  const lost = sim.t - (sim.lastRxT || 0) > 0.8;
+  const el = $('lost'); el.style.display = lost && !view.operatorHideLost ? 'flex' : 'none';
+  if (lost) $('lostS').textContent = sim.t < (sim.jamUntil || 0) ? 'interference at the robot' : `${Math.round(sim.t - (sim.lastRxT || 0))} s without a packet · ${sim.link.queue.length} queued on the robot`;
+  el.style.width = view.operator ? '100%' : (canvas.clientWidth >= canvas.clientHeight * 1.05 ? '50%' : '100%');
+}
+
+// ------------------------------------------------------------ map scene
+const mapS = new THREE.Scene();
+mapS.background = new THREE.Color(0x0d1219);
+mapS.add(new THREE.AmbientLight(0x8fa3c0, 0.55));
+{ const d = new THREE.DirectionalLight(0xffffff, 0.9); d.position.set(3, -4, 6); mapS.add(d); }
+const grid = new THREE.GridHelper(24, 24, 0x2b3646, 0x1a2230);
+grid.rotation.x = Math.PI / 2; grid.position.z = -0.002; mapS.add(grid);
+
+// sequential height ramp for the map (dark blue -> teal -> yellow)
+const RAMP = [[0.12, 0.20, 0.42], [0.11, 0.38, 0.62], [0.10, 0.56, 0.66], [0.27, 0.70, 0.55], [0.62, 0.80, 0.36], [0.97, 0.86, 0.30]];
+function ramp(t, out) {
+  t = Math.max(0, Math.min(0.9999, t)) * (RAMP.length - 1);
+  const i = Math.floor(t), f = t - i, a = RAMP[i], b = RAMP[i + 1];
+  out[0] = a[0] + (b[0] - a[0]) * f; out[1] = a[1] + (b[1] - a[1]) * f; out[2] = a[2] + (b[2] - a[2]) * f;
+  return out;
+}
+
+// ------------------------------------------------------------ terrain mesh
+let terrainMesh = null, labelObjs = [];
+function hash(i) { const x = Math.sin(i * 12.9898) * 43758.5453; return x - Math.floor(x); }
+function buildTerrain() {
+  if (terrainMesh) { world.remove(terrainMesh); terrainMesh.geometry.dispose(); }
+  const ter = sim.ter, N = ter.N, size = ter.size;
+  const g = new THREE.PlaneGeometry(size, size, N - 1, N - 1);
+  const pos = g.attributes.position, col = new Float32Array(pos.count * 3);
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const v = r * N + c, iy = N - 1 - r, k = iy * N + c;
+    const h = ter.h[k];
+    pos.setZ(v, h);
+    const m = ter.m[k], base = S.MATS[m].col;
+    let avg = 0, n = 0;
+    for (let dy = -2; dy <= 2; dy += 2) for (let dx = -2; dx <= 2; dx += 2) {
+      const xx = Math.min(N - 1, Math.max(0, c + dx)), yy = Math.min(N - 1, Math.max(0, iy + dy));
+      avg += ter.h[yy * N + xx]; n++;
+    }
+    avg /= n;
+    const ao = Math.max(0.55, Math.min(1.12, 1 - (avg - h) * 5));
+    const gx = (ter.h[k + (c < N - 1 ? 1 : 0)] - ter.h[k - (c > 0 ? 1 : 0)]) / (2 * ter.res);
+    const steep = Math.min(1, Math.abs(gx) * 0.3);
+    const vr = 0.86 + hash(k) * 0.24 + (m === 4 ? (hash(k * 7) - 0.5) * 0.25 : 0);
+    const f = ao * vr * (1 - 0.15 * steep);
+    col[v * 3] = Math.pow(base[0] * f, 2.2); col[v * 3 + 1] = Math.pow(base[1] * f, 2.2); col[v * 3 + 2] = Math.pow(base[2] * f, 2.2);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0.02 });
+  terrainMesh = new THREE.Mesh(g, mat);
+  terrainMesh.receiveShadow = true; terrainMesh.castShadow = true;
+  world.add(terrainMesh);
+  labelObjs.forEach((o) => { o.parent && o.parent.remove(o); });
+  labelObjs = [];
+  ter.labels.forEach((l) => { [world, mapS].forEach((sc) => { const sp = makeLabel(l.text); sp.position.set(...l.pos); sc.add(sp); labelObjs.push(sp); }); });
+}
+
+// ------------------------------------------------------------ bando objects
+let propsGroup = null;
+const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
+function linCol(c, f = 1) { return new THREE.Color(Math.pow(c[0] * f, 2.2), Math.pow(c[1] * f, 2.2), Math.pow(c[2] * f, 2.2)); }
+function matFor(p, f) {
+  const base = S.MATS[p.mat].col;
+  const o = { color: linCol(base, f), roughness: 0.85, metalness: 0.05 };
+  if (p.mat === 5) Object.assign(o, { roughness: 0.75, metalness: 0.35 });
+  if (p.mat === 7) Object.assign(o, { roughness: 0.95 });
+  if (p.mat === 9) Object.assign(o, { roughness: 0.45 });
+  if (p.mat === 12) Object.assign(o, { roughness: 0.55, metalness: 0.4 });
+  return new THREE.MeshStandardMaterial(o);
+}
+function placeR(obj, p) {
+  const R = p.R; _m4.set(R[0], R[1], R[2], 0, R[3], R[4], R[5], 0, R[6], R[7], R[8], 0, 0, 0, 0, 1);
+  obj.quaternion.setFromRotationMatrix(_m4); obj.position.set(p.c[0], p.c[1], p.c[2]);
+}
+function placeAxis(obj, p) { obj.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...p.a)); obj.position.set(...p.c); }
+function buildProps() {
+  if (propsGroup) { world.remove(propsGroup); propsGroup.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
+  propsGroup = new THREE.Group(); world.add(propsGroup);
+  const ter = sim.ter;
+  let k = 0;
+  const leafGeo = (r, seedv) => { const g = new THREE.IcosahedronGeometry(r, 2); const pa = g.attributes.position; for (let i = 0; i < pa.count; i++) { const j = 0.78 + 0.35 * hash(i * 13.1 + seedv); pa.setXYZ(i, pa.getX(i) * j, pa.getY(i) * j, pa.getZ(i) * j); } g.computeVertexNormals(); return g; };
+  ter.prims.forEach((p) => {
+    k++;
+    if (p.kind === 'ceiling' || p.kind === 'thing') return; // the ceiling is cut away in the reality view; things are drawn on their own
+    const f = 0.88 + 0.22 * hash(k * 3.3);
+    let m;
+    if (p.type === 'box') {
+      m = new THREE.Mesh(new THREE.BoxGeometry(p.e[0] * 2, p.e[1] * 2, p.e[2] * 2), matFor(p, f));
+      placeR(m, p);
+    } else if (p.type === 'cyl') {
+      const seg = p.r < 0.02 ? 6 : 28;
+      m = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(p.r, p.r, p.hl * 2, seg), matFor(p, f));
+      m.add(body);
+      if (p.kind === 'barrel' || p.kind === 'drum') {
+        const ringMat = matFor(p, f * 0.8);
+        [-0.33, 0, 0.33].forEach((t) => { if (p.kind === 'drum' && t === 0) return; const rr = new THREE.Mesh(new THREE.TorusGeometry(p.r + 0.004, 0.007, 6, 28), ringMat); rr.rotation.x = Math.PI / 2; rr.position.y = t * p.hl * 2; m.add(rr); });
+        const lid = new THREE.Mesh(new THREE.CircleGeometry(p.r * 0.96, 28), matFor(p, f * 0.6)); lid.rotation.x = -Math.PI / 2; lid.position.y = p.hl + 0.001; m.add(lid);
+      }
+      placeAxis(m, p);
+    } else if (p.type === 'ring') {
+      const pts = [], cr = 0.045, ri = p.ri, ro = p.r, hl = p.hl;
+      const arc = (cx, cy, a0, a1) => { for (let i = 0; i <= 5; i++) { const a = a0 + (a1 - a0) * i / 5; pts.push(new THREE.Vector2(cx + Math.cos(a) * cr, cy + Math.sin(a) * cr)); } };
+      arc(ro - cr, -hl + cr, -Math.PI / 2, 0); arc(ro - cr, hl - cr, 0, Math.PI / 2); arc(ri + cr, hl - cr, Math.PI / 2, Math.PI); arc(ri + cr, -hl + cr, Math.PI, Math.PI * 1.5);
+      pts.push(pts[0].clone());
+      m = new THREE.Mesh(new THREE.LatheGeometry(pts, 36), matFor(p, f));
+      placeAxis(m, p);
+    } else if (p.type === 'leaf') {
+      const shade = 0.75 + 0.45 * hash(k * 7.7);
+      const c = S.MATS[11].col;
+      m = new THREE.Mesh(leafGeo(p.r, k), new THREE.MeshStandardMaterial({ color: linCol([c[0] * (0.9 + 0.3 * hash(k)), c[1], c[2]], shade), roughness: 0.9, flatShading: true }));
+      m.position.set(...p.c);
+    }
+    if (!m) return;
+    m.traverse((o) => { if (o.isMesh) { o.castShadow = p.type !== 'leaf' || true; o.receiveShadow = true; } });
+    propsGroup.add(m);
+  });
+  // puddles: glossy water surfaces
+  ter.puddles.forEach((pd) => {
+    const w = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshStandardMaterial({ color: 0x2a3438, roughness: 0.04, metalness: 0.3, transparent: true, opacity: 0.88 }));
+    w.scale.set(pd.rx, pd.ry, 1); w.position.set(pd.c[0], pd.c[1], pd.c[2] + 0.003); w.receiveShadow = true;
+    propsGroup.add(w);
+  });
+  // tall grass: instanced blades on grass cells (also what the dToF sees as a porous layer)
+  const cells = [];
+  for (let iy = 0; iy < ter.N; iy += 2) for (let ix = 0; ix < ter.N; ix += 2) if (ter.m[iy * ter.N + ix] === 4) cells.push([ix, iy]);
+  const n = Math.min(26000, cells.length * 2);
+  const blade = new THREE.ConeGeometry(0.009, 1, 3); blade.translate(0, 0.5, 0); blade.rotateX(Math.PI / 2);
+  const gm = new THREE.InstancedMesh(blade, new THREE.MeshStandardMaterial({ roughness: 0.9 }), n);
+  const col = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const cI = cells[Math.floor(hash(i * 1.37) * cells.length)];
+    const x = ter.o + (cI[0] + hash(i * 2.1) * 2) * ter.res, y = ter.o + (cI[1] + hash(i * 3.7) * 2) * ter.res;
+    const hgt = S.GRASS_H * (0.55 + 0.7 * hash(i * 5.3));
+    _q.setFromEuler(new THREE.Euler((hash(i * 7.1) - 0.5) * 0.6, (hash(i * 9.3) - 0.5) * 0.6, hash(i) * 6.28));
+    _m4.compose(_v.set(x, y, ter.height(x, y) - 0.01), _q, _s.set(1, 1, hgt));
+    gm.setMatrixAt(i, _m4);
+    col.setRGB(Math.pow(0.30 + 0.12 * hash(i * 11.1), 2.2), Math.pow(0.42 + 0.15 * hash(i * 13.3), 2.2), Math.pow(0.16 + 0.06 * hash(i * 17.7), 2.2));
+    gm.setColorAt(i, col);
+  }
+  gm.receiveShadow = true; gm.castShadow = false;
+  propsGroup.add(gm);
+}
+
+function makeLabel(text) {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
+  const x = cv.getContext('2d');
+  x.fillStyle = 'rgba(12,15,20,0.75)'; x.beginPath(); x.roundRect ? x.roundRect(4, 8, 248, 48, 10) : x.rect(4, 8, 248, 48); x.fill();
+  x.fillStyle = '#fff'; x.font = '600 28px Inter, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 128, 33);
+  const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  sp.scale.set(0.5, 0.125, 1); sp.renderOrder = 10;
+  return sp;
+}
+
+// ------------------------------------------------------------ robot model
+function makeRobot(ghost) {
+  const grp = new THREE.Group();
+  const M = (c, o = {}) => ghost ? new THREE.MeshBasicMaterial({ color: 0x6b93ff, transparent: true, opacity: 0.55, wireframe: false })
+    : new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.55, metalness: 0.2 }, o));
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = !ghost; grp.add(m); return m; };
+  const body = add(new THREE.CylinderGeometry(0.021, 0.024, 0.062, 20), M(0x2a2e35), 0, 0, 0.006, Math.PI / 2);
+  const P = sim.P;
+  const props = [];
+  const shuttle = P.airframe === 'shuttle';
+  if (!shuttle) {
+    // frame plate under the four ducts (the "pancake"): carbon with an orange rim
+    add(new THREE.CylinderGeometry(0.046, 0.046, 0.003, 32), M(0x1c1f24, { roughness: 0.4 }), 0, 0, 0.026, Math.PI / 2);
+    add(new THREE.TorusGeometry(0.046, 0.0016, 6, 40), M(0xd9541e), 0, 0, 0.026);
+  } else {
+    add(new THREE.CylinderGeometry(0.014, 0.014, 0.006, 20), M(0x1c1f24), 0, 0, P.xH - 0.012, Math.PI / 2);
+  }
+  S.PROPS(P).forEach((pr) => {
+    const hub = new THREE.Group(); hub.position.set(...pr.pos);
+    hub.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...pr.dir));
+    // duct ring around the prop disc (whoop style), motor bell below the prop
+    const duct = new THREE.Mesh(new THREE.TorusGeometry(0.0185, 0.0022, 8, 28), M(0x1b1e23)); duct.castShadow = !ghost; hub.add(duct);
+    const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.008, 14), M(0x9aa0a8, { metalness: 0.7, roughness: 0.3 }));
+    bell.rotation.x = Math.PI / 2; bell.position.z = -0.005; hub.add(bell);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.031, 0.0045, 0.001), ghost ? M() : new THREE.MeshStandardMaterial({ color: 0x9aa3ad, transparent: true, opacity: 0.85 }));
+    const blade2 = blade.clone(); blade2.rotation.z = Math.PI * 2 / 3; const blade3 = blade.clone(); blade3.rotation.z = -Math.PI * 2 / 3;
+    const spin = new THREE.Group(); spin.add(blade, blade2, blade3); hub.add(spin);
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.0165, 24), new THREE.MeshBasicMaterial({ color: 0xcfd6de, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false }));
+    hub.add(disc);
+    grp.add(hub);
+    if (shuttle) {
+      // arm from the hub plate to the motor
+      const a = new THREE.Vector3(pr.pos[0], pr.pos[1], 0), l = a.length();
+      const arm = add(new THREE.BoxGeometry(l, 0.005, 0.003), M(0x1c1f24), pr.pos[0] / 2, pr.pos[1] / 2, P.xH - 0.012, 0, 0, Math.atan2(pr.pos[1], pr.pos[0]));
+      void arm;
+    } else {
+      const strut = add(new THREE.BoxGeometry(0.004, 0.004, pr.pos[2] - 0.026), M(0x1c1f24), pr.pos[0] * 0.75, pr.pos[1] * 0.75, (pr.pos[2] + 0.026) / 2 - 0.009);
+      void strut;
+    }
+    props.push({ spin, disc, ang: 0, sgn: pr.spin });
+  });
+  add(new THREE.BoxGeometry(0.012, 0.03, 0.04), M(0x3c6e2f), -0.027, 0, -0.002); // battery
+  add(new THREE.BoxGeometry(0.008, 0.013, 0.009), M(0x0b0d10, { roughness: 0.15, metalness: 0.6 }), P.tofPos[0] + 0.004, 0, P.tofPos[2]); // dToF
+  add(new THREE.BoxGeometry(0.01, 0.012, 0.012), M(0x15171b), 0.02, 0, 0.032); // FPV cam
+  add(new THREE.CylinderGeometry(0.004, 0.004, 0.004, 12), M(0x222a3a, { roughness: 0.05, metalness: 0.9 }), 0.0265, 0, 0.032, 0, 0, Math.PI / 2);
+  add(new THREE.CylinderGeometry(0.0008, 0.0008, 0.05, 6), M(0x111111), -0.02, 0.012, 0.07, Math.PI / 2);
+  const sleeve = add(new THREE.CylinderGeometry(0.006, 0.006, 0.03, 12), M(0x3a3f47), 0, 0, -0.03, Math.PI / 2);
+  const leg = add(new THREE.CylinderGeometry(0.0025, 0.0025, 1, 10), M(0x16181c, { roughness: 0.35 }), 0, 0, -0.06, Math.PI / 2);
+  const foot = add(new THREE.SphereGeometry(0.0065, 14, 10), M(0x0d0e10, { roughness: 0.9 }), 0, 0, -0.1);
+  grp.userData = { props, leg, foot, body, sleeve };
+  return grp;
+}
+let robotW, robotM;
+
+// base station model
+function makeBase(sc, ghost) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: ghost ? 0x6b93ff : 0x30353c, roughness: 0.6 });
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2 * Math.PI / 3; const l = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1.05, 6), mat);
+    l.position.set(Math.cos(a) * 0.15, Math.sin(a) * 0.15, 0.5); l.rotation.set(Math.PI / 2 + Math.sin(a) * 0.28, 0, 0); l.rotation.z = 0;
+    l.lookAt(new THREE.Vector3(0, 0, 1.0).add(new THREE.Vector3(Math.cos(a) * 0.15, Math.sin(a) * 0.15, 0.5).multiplyScalar(0)));
+    l.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-Math.cos(a) * 0.3, -Math.sin(a) * 0.3, 1).normalize());
+    l.castShadow = !ghost; g.add(l);
+  }
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.05), new THREE.MeshStandardMaterial({ color: ghost ? 0x6b93ff : 0xe8e8e2, roughness: 0.5 }));
+  box.position.z = 1.02; box.castShadow = !ghost; g.add(box);
+  const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.18, 6), mat); ant.rotation.x = Math.PI / 2; ant.position.set(0.04, 0, 1.13); g.add(ant);
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), new THREE.MeshBasicMaterial({ color: 0x3ccf7e })); led.position.set(0.061, 0, 1.03); g.add(led);
+  g.userData.led = led;
+  sc.add(g); return g;
+}
+let baseW, baseM;
+
+// ToF rays (world truth) and received rays (map)
+function makeRays(sc, n) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3));
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 6), 3));
+  const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75 }));
+  l.frustumCulled = false; sc.add(l); return l;
+}
+const raysW = makeRays(world, 64), raysM = makeRays(mapS, 64);
+const hitsW = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(64 * 3), 3)), new THREE.PointsMaterial({ color: 0x39ff9f, size: 4, sizeAttenuation: false }));
+hitsW.frustumCulled = false; world.add(hitsW);
+function makeTrail(sc, color, n) {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setDrawRange(0, 0);
+  const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.9 })); l.frustumCulled = false; sc.add(l); return l;
+}
+const trailW = makeTrail(world, 0xff8c42, 20000), trailTruthM = makeTrail(mapS, 0xff8c42, 20000), trailEstM = makeTrail(mapS, 0x6b93ff, 20000);
+
+// hop prediction and exploration overlays (map view)
+const predLine = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(320 * 3), 3)), new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.04, gapSize: 0.03, transparent: true, opacity: 0.9 }));
+predLine.frustumCulled = false; mapS.add(predLine);
+function makeRing(r, n = 40) { const a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = Math.cos(i / n * Math.PI * 2) * r; a[i * 3 + 1] = Math.sin(i / n * Math.PI * 2) * r; } const l = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(a, 3)), new THREE.LineBasicMaterial({ color: 0xffffff })); l.frustumCulled = false; return l; }
+const landRing = makeRing(0.09), landRing2 = makeRing(0.05); mapS.add(landRing); mapS.add(landRing2);
+const LAND_COL = { rough: 0xff7f50, surface: 0x3ccf7e, vegetation: 0xb6e35a, uncertain: 0xf2b544, steep: 0xff9a3c, hazard: 0xff4d4d, blocked: 0xff4d4d, unknown: 0x9aa3ad };
+const frontPts = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(6000 * 3), 3)), new THREE.PointsMaterial({ color: 0xff8c42, size: 5, sizeAttenuation: false }));
+frontPts.frustumCulled = false; mapS.add(frontPts);
+const exPath = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(2000 * 3), 3)), new THREE.LineBasicMaterial({ color: 0x5ee6ff }));
+exPath.frustumCulled = false; mapS.add(exPath);
+const exTarget = makeRing(0.25, 48); exTarget.material.color.setHex(0x5ee6ff); mapS.add(exTarget);
+let lastPred = null, camDrawnT = -1;
+const msPath = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(600 * 3), 3)), new THREE.LineBasicMaterial({ color: 0xff5ec8 }));
+msPath.frustumCulled = false; mapS.add(msPath);
+const msTrail = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(4000 * 3), 3)), new THREE.LineDashedMaterial({ color: 0xffd34d, dashSize: 0.06, gapSize: 0.05 }));
+msTrail.frustumCulled = false; mapS.add(msTrail);
+const msTarget = makeRing(0.3, 48); msTarget.material.color.setHex(0xff5ec8); mapS.add(msTarget);
+function updMission() {
+  const m = sim.mission, on = m.active;
+  msPath.visible = msTarget.visible = on && m.state !== 'done'; msTrail.visible = on && m.state === 'return';
+  if (!on) return;
+  const t = sim.missionTarget; if (t) msTarget.position.set(t[0], t[1], (sim.mapper.floorZ || 0) + 0.12);
+  const pa = msPath.geometry.attributes.position.array, n = Math.min(600, m.wps.length);
+  for (let i = 0; i < n; i++) { pa[i * 3] = m.wps[i][0]; pa[i * 3 + 1] = m.wps[i][1]; pa[i * 3 + 2] = (m.wps[i][2] || 0) + 0.05; }
+  msPath.geometry.setDrawRange(0, n); msPath.geometry.attributes.position.needsUpdate = true;
+  if (m.state === 'return') {
+    const ta = msTrail.geometry.attributes.position.array, tn = Math.min(4000, m.trail.length);
+    for (let i = 0; i < tn; i++) { const p = m.trail[i].p; ta[i * 3] = p[0]; ta[i * 3 + 1] = p[1]; ta[i * 3 + 2] = p[2] - 0.08; }
+    msTrail.geometry.setDrawRange(0, tn); msTrail.geometry.attributes.position.needsUpdate = true; msTrail.computeLineDistances();
+  }
+}
+function drawCam() {
+  const box = $('camBox'), pk = sim.lastCam;
+  box.style.display = sim.P.camMode !== 'off' && pk ? 'block' : 'none';
+  if (pk && sim.t - (sim.lastRxT || 0) > 0.8) {
+    // nothing is arriving: snow
+    const cx = $('camCv').getContext('2d'), im = cx.createImageData(80, 60);
+    for (let i = 0; i < 80 * 60; i++) { const v = Math.random() * 120; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v; im.data[i * 4 + 3] = 255; }
+    const tmp = document.createElement('canvas'); tmp.width = 80; tmp.height = 60; tmp.getContext('2d').putImageData(im, 0, 0);
+    cx.imageSmoothingEnabled = false; cx.drawImage(tmp, 0, 0, 160, 120); camDrawnT = -1; $('camCap').textContent = 'ESP32-CAM · no signal'; return;
+  }
+  if (!pk || sim.lastCamT === camDrawnT) return;
+  camDrawnT = sim.lastCamT;
+  const cv = $('camCv'), cx = cv.getContext('2d'), im = cx.createImageData(pk.TW, pk.TH);
+  for (let i = 0; i < pk.TW * pk.TH; i++) { im.data[i * 4] = pk.thumb[i * 3]; im.data[i * 4 + 1] = pk.thumb[i * 3 + 1]; im.data[i * 4 + 2] = pk.thumb[i * 3 + 2]; im.data[i * 4 + 3] = 255; }
+  const tmp = document.createElement('canvas'); tmp.width = pk.TW; tmp.height = pk.TH; tmp.getContext('2d').putImageData(im, 0, 0);
+  cx.imageSmoothingEnabled = false; cx.clearRect(0, 0, 160, 120); cx.drawImage(tmp, 0, 0, 160, 120);
+  // tile labels as thin outlines
+  const gw = 160 / pk.GX, gh = 120 / pk.GY;
+  for (let i = 0; i < pk.GY; i++) for (let j = 0; j < pk.GX; j++) { const l = pk.labels[i * pk.GX + j]; if (l !== 1) continue; cx.strokeStyle = 'rgba(89,219,89,.6)'; cx.strokeRect(j * gw + 0.5, i * gh + 0.5, gw - 1, gh - 1); }
+  $('camCap').textContent = `ESP32-CAM · photo #${sim.cam.captures} · green: vegetation`;
+  if (view.color === 'photo' || view.color === 'camclass' || view.color === 'class') { if (pts) pts.userData.ver = -1; }
+}
+function updOverlays() {
+  // hop preview
+  const pr = view.predict ? S.predictHop(sim) : null; lastPred = pr;
+  predLine.visible = landRing.visible = landRing2.visible = !!(pr && pr.land);
+  if (pr && pr.land) {
+    const a = predLine.geometry.attributes.position.array, n = Math.min(320, pr.pts.length);
+    for (let i = 0; i < n; i++) { a[i * 3] = pr.pts[i][0]; a[i * 3 + 1] = pr.pts[i][1]; a[i * 3 + 2] = pr.pts[i][2] - sim.P.lExt; }
+    predLine.geometry.setDrawRange(0, n); predLine.geometry.attributes.position.needsUpdate = true; predLine.computeLineDistances();
+    const c = LAND_COL[pr.land.kind] || 0xffffff;
+    [landRing, landRing2].forEach((r) => { r.position.set(pr.land.p[0], pr.land.p[1], pr.land.p[2] + 0.01); r.material.color.setHex(c); });
+  }
+  // exploration
+  const ex = sim.explorer, on = ex.active;
+  frontPts.visible = exPath.visible = on; exTarget.visible = on && !!ex.vis.target;
+  if (on) {
+    const fa = frontPts.geometry.attributes.position.array, fn = Math.min(6000, ex.vis.frontiers.length);
+    for (let i = 0; i < fn; i++) { const q = ex.vis.frontiers[i]; fa[i * 3] = q[0]; fa[i * 3 + 1] = q[1]; fa[i * 3 + 2] = q[2]; }
+    frontPts.geometry.setDrawRange(0, fn); frontPts.geometry.attributes.position.needsUpdate = true;
+    const pa = exPath.geometry.attributes.position.array, pn = Math.min(2000, (ex.vis.path || []).length);
+    for (let i = 0; i < pn; i++) { const q = ex.vis.path[i]; pa[i * 3] = q[0]; pa[i * 3 + 1] = q[1]; pa[i * 3 + 2] = q[2]; }
+    exPath.geometry.setDrawRange(0, pn); exPath.geometry.attributes.position.needsUpdate = true;
+    if (ex.vis.target) exTarget.position.set(ex.vis.target[0], ex.vis.target[1], ex.vis.target[2] + 0.02);
+  }
+}
+
+// map points + mesh chunks + raw measurements
+let pts, rawPts, chunks = [];
+// colour of a map cell (slot s) in the current colour mode
+const CLS_COL = [[0.55, 0.70, 1.0], [0.35, 0.86, 0.35], [1.0, 0.68, 0.22]];
+function cellColor(mp, s, z, out) {
+  switch (view.color) {
+    case 'class': { const c = CLS_COL[mp.classify(s)]; out[0] = c[0]; out[1] = c[1]; out[2] = c[2]; return out; }
+    case 'spread': return ramp(mp.xsig[s] / 0.1, out);
+    case 'foot': return ramp(1 - mp.foot[s] / 0.3, out);
+    case 'conf': return ramp(mp.conf(s), out);
+    case 'refl': return ramp(mp.refl[s] / 0.7, out);
+    case 'texture': case 'photo': { const w = mp.cW[s]; if (w > 1e-4) { for (let c = 0; c < 3; c++) out[c] = Math.pow(Math.min(1, [mp.cR, mp.cG, mp.cB][c][s] / w * 1.4), 1 / 2.2); } else { out[0] = out[1] = out[2] = 0.18; } return out; } // fused albedo, gamma for display
+    case 'camclass': { const k = mp.camV[s] + mp.camS[s] < 0.03 ? -1 : mp.classifyCam(s); if (k < 0) { out[0] = out[1] = out[2] = 0.22; return out; } const c = CLS_COL[k]; out[0] = c[0]; out[1] = c[1]; out[2] = c[2]; return out; }
+    default: return ramp((z + 0.15) / 2.6, out);
+  }
+}
+function rawColor(a, i, z, out) {
+  const foot = a[i * 4], xs = a[i * 4 + 1], rf = a[i * 4 + 2], t = a[i * 4 + 3];
+  switch (view.color) {
+    case 'class': { const c = CLS_COL[xs > 0.05 ? 1 : xs < 0.025 ? 0 : 2]; out[0] = c[0]; out[1] = c[1]; out[2] = c[2]; return out; }
+    case 'spread': return ramp(xs / 0.1, out);
+    case 'foot': return ramp(1 - foot / 0.3, out);
+    case 'conf': { if (t >= 1) { out[0] = 1; out[1] = 0.35; out[2] = 0.3; } else if (t > 0) { out[0] = 1; out[1] = 0.85; out[2] = 0.3; } else { out[0] = 0.5; out[1] = 0.62; out[2] = 0.9; } return out; }
+    case 'refl': return ramp(rf / 0.7, out);
+    default: return ramp((z + 0.15) / 2.6, out);
+  }
+}
+const LEGENDS = {
+  height: 'Height: low → high',
+  class: '<i style="background:#8cb3ff"></i>surface <i style="background:#59db59"></i>vegetation <i style="background:#ffad38"></i>uncertain (dToF + camera fused)',
+  spread: 'Range spread inside a zone: tight → wide (grass, edges)',
+  foot: 'Detail: zone footprint wide (seen from afar) → fine (seen up close)',
+  conf: 'Cells: confidence (hits vs. misses, how often seen, how close, how planar) low → high. Raw: blue 1st echo, yellow 1st of several, red 2nd+ echo',
+  refl: 'Reflectance estimate: dark → bright',
+  photo: 'Surface colour fused from all photos (lighting removed, well-lit views count most; grey: never photographed)',
+  texture: 'Mesh: each triangle shows the photo that saw it best (closest, most head-on, sharpest, well lit); dark grey: no photo. Points and surfels: fused colour',
+  camclass: '<i style="background:#8cb3ff"></i>camera: not vegetation <i style="background:#59db59"></i>vegetation <i style="background:#ffad38"></i>unsure <i style="background:#383838"></i>no photo',
+};
+function refreshColors() {
+  const mp = sim.mapper;
+  for (const ci of mp.chunkTris.keys()) mp.dirty.add(ci);
+  if (pts) pts.userData.ver = -1;
+  if (rawPts) rawPts.userData.n = 0;
+  if (surf) surf.userData.ver = -1;
+  $('legend').innerHTML = LEGENDS[view.color];
+}
+function buildMapObjects() {
+  if (pts) { mapS.remove(pts); pts.geometry.dispose(); }
+  if (rawPts) { mapS.remove(rawPts); rawPts.geometry.dispose(); rawPts = null; }
+  chunks.forEach((c) => { if (c) { mapS.remove(c); c.geometry.dispose(); } });
+  chunks = []; chunkSlots.length = 0; ATLAS.reset();
+  if (laserPts) { mapS.remove(laserPts); laserPts.geometry.dispose(); laserPts = null; }
+  if (surf) { mapS.remove(surf); surf = null; }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 65536), 3));
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(3 * 65536), 3));
+  g.setDrawRange(0, 0);
+  pts = new THREE.Points(g, new THREE.PointsMaterial({ size: 2.2, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.85, clippingPlanes: [clipPlane] }));
+  pts.frustumCulled = false; mapS.add(pts);
+  pts.userData.ver = -1; pts.userData.t = 0;
+  pts.visible = view.points;
+  const rg = new THREE.BufferGeometry();
+  rg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3));
+  rg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(3), 3));
+  rg.setDrawRange(0, 0);
+  rawPts = new THREE.Points(rg, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.8, clippingPlanes: [clipPlane] }));
+  rawPts.frustumCulled = false; mapS.add(rawPts); rawPts.userData.n = 0; rawPts.userData.arr = null;
+  rawPts.visible = view.raw;
+}
+// ---- laser: points on the map, the red line in the real scene
+let laserPts = null;
+function updateLaserPts() {
+  const L = sim.laserMap; if (!L) return;
+  if (!laserPts || laserPts.userData.map !== L || laserPts.userData.cap < L.n) {
+    if (laserPts) { mapS.remove(laserPts); laserPts.geometry.dispose(); }
+    const cap = Math.max(65536, L.n * 2), g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(cap * 3), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(cap * 3), 3)); g.setDrawRange(0, 0);
+    laserPts = new THREE.Points(g, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, clippingPlanes: [clipPlane] }));
+    laserPts.frustumCulled = false; laserPts.userData = { map: L, cap, ver: -1, t: 0 }; laserPts.visible = view.laserPts; mapS.add(laserPts);
+  }
+  if (laserPts.userData.ver === L.ver) return;
+  laserPts.userData.ver = L.ver;
+  const pa = laserPts.geometry.attributes.position.array, ca = laserPts.geometry.attributes.color.array, q = [0, 0, 0], fz = sim.mapper.floorZ || 0;
+  for (let s = 0; s < L.n; s++) {
+    L.pos(s, q, 0); pa[s * 3] = q[0]; pa[s * 3 + 1] = q[1]; pa[s * 3 + 2] = q[2];
+    // warm ramp by height above the floor: 1 cm steps are visible as colour bands
+    const h = q[2] - fz, t = ((h * 100) % 1 + 1) % 1, b = 0.55 + 0.45 * Math.min(1, Math.max(0, h / 0.6));
+    ca[s * 3] = b; ca[s * 3 + 1] = (0.25 + 0.45 * t) * b; ca[s * 3 + 2] = 0.12 * b;
+  }
+  laserPts.geometry.attributes.position.needsUpdate = true; laserPts.geometry.attributes.color.needsUpdate = true; laserPts.geometry.setDrawRange(0, L.n);
+}
+const laserLine = (() => {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 1500), 3)); g.setDrawRange(0, 0);
+  const m = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xff2020, size: 4, sizeAttenuation: false, depthTest: false, transparent: true, opacity: 0.95 })); m.frustumCulled = false; world.add(m); return m;
+})();
+const meshMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: true, clippingPlanes: [clipPlane] });
+// ---- projective texturing: photos packed into one atlas texture, slots handed out as photos get used
+const ATLAS = (() => {
+  const size = renderer.capabilities.maxTextureSize >= 4096 ? 4096 : 2048, SW = 164, SH = 124; // 160x120 photo + 2 px border
+  const cv = document.createElement('canvas'); cv.width = cv.height = size; const cx = cv.getContext('2d');
+  cx.fillStyle = '#fff'; cx.fillRect(0, 0, SW, SH);                                     // slot 0: plain white (untextured)
+  const tex = new THREE.CanvasTexture(cv); tex.flipY = false; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; tex.encoding = THREE.sRGBEncoding;
+  const cols = Math.floor(size / SW), rows = Math.floor(size / SH), nSlots = cols * rows;
+  const tmp = document.createElement('canvas'); tmp.width = 320; tmp.height = 240; const tx = tmp.getContext('2d');
+  const slotOf = new Map(), owner = new Array(nSlots).fill(-1), refs = new Int32Array(nSlots), lastUse = new Float64Array(nSlots);
+  let dirty = false, src = 'thumb';
+  function draw(k, slot) {
+    const pk = sim.camLog[k], full = src === 'sd' && pk.full, W = full ? pk.FW : pk.TW, H = full ? pk.FH : pk.TH, a = full ? pk.full : pk.thumb;
+    const id = tx.createImageData(W, H); for (let i = 0, n = W * H; i < n; i++) { id.data[i * 4] = a[i * 3]; id.data[i * 4 + 1] = a[i * 3 + 1]; id.data[i * 4 + 2] = a[i * 3 + 2]; id.data[i * 4 + 3] = 255; }
+    tx.putImageData(id, 0, 0);
+    const x = (slot % cols) * SW, y = Math.floor(slot / cols) * SH;
+    cx.imageSmoothingEnabled = true;
+    cx.drawImage(tmp, 0, 0, W, H, x, y, SW, SH);                // stretched over the border too: edge texels repeat
+    cx.drawImage(tmp, 0, 0, W, H, x + 2, y + 2, SW - 4, SH - 4);
+    dirty = true;
+  }
+  function get(k) {
+    let s = slotOf.get(k);
+    if (s === undefined) {
+      s = -1; for (let i = 1; i < nSlots; i++) if (owner[i] < 0) { s = i; break; }
+      if (s < 0) { let bi = -1, bv = 1e18; for (let i = 1; i < nSlots; i++) { const v = refs[i] * 1e9 + lastUse[i]; if (v < bv) { bv = v; bi = i; } } s = bi; if (refs[s] > 0) markAll(); slotOf.delete(owner[s]); }
+      owner[s] = k; slotOf.set(k, s); refs[s] = 0; draw(k, s);
+    }
+    lastUse[s] = performance.now(); return s;
+  }
+  function uv(slot, u, v, out, o) { const x = (slot % cols) * SW + 2, y = Math.floor(slot / cols) * SH + 2; out[o] = (x + u * (SW - 4)) / size; out[o + 1] = (y + v * (SH - 4)) / size; }
+  function markAll() { for (const ci of sim.mapper.chunkTris.keys()) sim.mapper.dirty.add(ci); }
+  function reset(newSrc) { if (newSrc) src = newSrc; slotOf.clear(); owner.fill(-1); refs.fill(0); markAll(); }
+  return { tex, get, uv, refs, reset, flush() { if (dirty) { tex.needsUpdate = true; dirty = false; } }, get used() { return slotOf.size; }, nSlots, size, white: 0 };
+})();
+const texMat = new THREE.MeshBasicMaterial({ map: ATLAS.tex, vertexColors: true, side: THREE.DoubleSide, clippingPlanes: [clipPlane] });
+// ---- surfels: one small disc per map cell, lying in the locally fitted plane
+let surf = null;
+const surfGeo = new THREE.CircleGeometry(1, 10), surfMat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, clippingPlanes: [clipPlane] });
+function ensureSurfels(n) {
+  if (surf && surf.userData.cap >= n) return;
+  const cap = Math.max(4096, Math.ceil(n * 1.5));
+  if (surf) { mapS.remove(surf); surf.dispose && surf.dispose(); }
+  surf = new THREE.InstancedMesh(surfGeo, surfMat, cap); surf.userData.cap = cap; surf.userData.ver = -1; surf.userData.t = 0;
+  surf.instanceMatrix.setUsage(THREE.DynamicDrawUsage); surf.setColorAt(0, new THREE.Color()); surf.count = 0; surf.frustumCulled = false; surf.visible = !!view.surfels;
+  mapS.add(surf);
+}
+const _sq = new THREE.Quaternion(), _sm = new THREE.Matrix4(), _sz = new THREE.Vector3(0, 0, 1), _sn = new THREE.Vector3(), _sp = new THREE.Vector3(), _ss = new THREE.Vector3(), _sc = new THREE.Color();
+function updateSurfels(mp) {
+  ensureSurfels(mp.n);
+  const tmp = [0, 0, 0], q = [0, 0, 0], res = mp.res; let m = 0;
+  for (let s = 0; s < mp.n; s++) {
+    if (!mp.show(s)) continue;
+    mp.dispPos(s, q, 0); const n = mp.normalAt(s);
+    if (n) _sn.set(n[0], n[1], n[2]); else _sn.set(0, 0, 1);
+    const r = n ? Math.min(Math.max(res, 0.02), Math.max(res * 0.55, mp.foot[s] * 0.35)) : Math.max(res * 0.4, 0.003);   // fine where seen up close, bigger where seen from afar
+    _sq.setFromUnitVectors(_sz, _sn); _sp.set(q[0], q[1], q[2]); _ss.set(r, r, r);
+    _sm.compose(_sp, _sq, _ss); surf.setMatrixAt(m, _sm);
+    cellColor(mp, s, q[2], tmp); _sc.setRGB(tmp[0], tmp[1], tmp[2]); surf.setColorAt(m, _sc);
+    m++;
+  }
+  surf.count = m; surf.instanceMatrix.needsUpdate = true; if (surf.instanceColor) surf.instanceColor.needsUpdate = true;
+}
+const chunkSlots = [];
+function rebuildChunk(ci) {
+  const mp = sim.mapper;
+  const m0 = mp.meshChunk(ci);
+  if (chunks[ci]) { mapS.remove(chunks[ci]); chunks[ci].geometry.dispose(); chunks[ci] = null; }
+  if (!m0.idx.length) return;
+  const col = new Float32Array(m0.pos.length), tmp = [0, 0, 0];
+  const old = chunkSlots[ci]; if (old) for (const s of old) ATLAS.refs[s]--;
+  chunkSlots[ci] = null;
+  let uvA = null;
+  if (view.color === 'texture') {
+    const T = sim.texTriangles(m0.pos), used = [];
+    uvA = new Float32Array(m0.pos.length / 3 * 2);
+    for (let t = 0; t < T.pick.length; t++) {
+      if (T.pick[t] < 0) {
+        for (let c = 0; c < 3; c++) { ATLAS.uv(0, 0.5, 0.5, uvA, (t * 3 + c) * 2); col[(t * 3 + c) * 3] = col[(t * 3 + c) * 3 + 1] = col[(t * 3 + c) * 3 + 2] = 0.05; }
+        continue;
+      }
+      const sl = ATLAS.get(T.pick[t]); ATLAS.refs[sl]++; used.push(sl);
+      for (let c = 0; c < 3; c++) { ATLAS.uv(sl, T.uv[t * 6 + c * 2], T.uv[t * 6 + c * 2 + 1], uvA, (t * 3 + c) * 2); col[(t * 3 + c) * 3] = col[(t * 3 + c) * 3 + 1] = col[(t * 3 + c) * 3 + 2] = 1; }
+    }
+    chunkSlots[ci] = used; ATLAS.flush();
+  } else for (let i = 0; i < m0.pos.length; i += 3) { cellColor(mp, m0.sl[i / 3], m0.pos[i + 2], tmp); col[i] = tmp[0]; col[i + 1] = tmp[1]; col[i + 2] = tmp[2]; }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(m0.pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  if (uvA) g.setAttribute('uv', new THREE.BufferAttribute(uvA, 2));
+  g.setIndex(new THREE.BufferAttribute(m0.idx, 1)); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, uvA ? texMat : meshMat); m.visible = view.mesh;
+  mapS.add(m); chunks[ci] = m;
+}
+
+// ------------------------------------------------------------ state, input
+const view = { laserPts: true, cut: true, operator: false, rays: true, truthPath: false, points: true, mesh: true, raw: false, color: 'height', cam: 0, paused: false, timeScale: 1, predict: true };
+const CAMS = ['orbit camera, follows robot', 'free orbit', 'FPV camera on the robot'];
+const keys = new Set();
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.opacity = 1; clearTimeout(toast.h); toast.h = setTimeout(() => (t.style.opacity = 0), 1600); }
+
+function rebuildRobotModels() {
+  if (robotW) { world.remove(robotW); mapS.remove(robotM); }
+  robotW = makeRobot(false); world.add(robotW);
+  robotM = makeRobot(true); mapS.add(robotM);
+}
+function setup(newSeed) {
+  const keep = sim ? sim.P : null;
+  sim = new S.Sim({ seed: newSeed, params: keep ? Object.assign({}, keep, { wind: keep.wind.slice() }) : {} });
+  if (baseW) { world.remove(baseW); mapS.remove(baseM); }
+  buildTerrain();
+  buildProps();
+  rebuildRobotModels();
+  baseW = makeBase(world, false); baseW.position.set(sim.base[0], sim.base[1], sim.ter.height(...sim.base));
+  baseM = makeBase(mapS, true); baseM.position.copy(baseW.position);
+  buildMapObjects();
+  trailW.geometry.setDrawRange(0, 0); trailTruthM.geometry.setDrawRange(0, 0); trailEstM.geometry.setDrawRange(0, 0);
+  buildThings(); buildRelays();
+  const bunker = sim.ter.kind === 'bunker';
+  document.querySelector('header h1').textContent = bunker ? 'Saltopto, below' : 'Saltopto in the bando';
+  document.querySelector('header p').textContent = bunker
+    ? `Bunker #${newSeed}, generated. No light but the robot's LED, concrete eats the radio: drop relays (Y) on the way in. Something down here only moves while nothing is looking at it.`
+    : 'One-legged hopper with a forward 8×8 dToF in an abandoned building. Left: what the base station has built from received packets. Right: the site as it is.';
+  view.cut = bunker ? $('s_cut').checked : false;
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+  if (e.target.tagName === 'SELECT') return;
+  const k = e.key.toLowerCase();
+  if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
+  if (e.repeat) { keys.add(k); return; }
+  keys.add(k);
+  const r = sim.robot;
+  if (k === 'r') {
+    if (e.shiftKey || !r.lastStable) r.reset(sim.ter.spawn, Math.PI / 2, false); else r.reset(r.lastStable.xy, r.lastStable.yaw, false);
+    toast(e.shiftKey ? 'Back to the spawn pad' : 'Reset at the last stable spot');
+  }
+  if (k === 'u') { r.reset(sim.ter.roofSpawn, sim.ter.roofYaw, false); toast('On the roof, 5 m up. W to hop off'); }
+  if (k === 'escape') { if (sim.mission.active) { sim.mission.stop(); toast('Mission cancelled'); } }
+  if (k === 'y') { toast(sim.dropRelay() ? `Relay ${sim.relays.length}/${sim.P.relays} dropped` : 'No relays left'); }
+  if (k === 'l') { view.operator = !view.operator; $('camBox').classList.toggle('big', view.operator); toast(view.operator ? 'Operator view: only what the robot sends back' : 'Split view'); }
+  if (k === 'o') { const ex = sim.explorer; if (ex.active) { ex.stop(); toast('Exploration stopped'); } else { ex.start(); toast('Exploring: frontier by frontier, then home. Any key takes over'); } }
+  if (k === 'k') {
+    if (sim.laser.state !== 'idle') { sim.laser.stop(); toast('Laser sweep stopped'); }
+    else { if (sim.explorer.active) sim.explorer.stop(); if (sim.mission.active) sim.mission.stop(); const r = sim.laser.start(); toast(r.ok ? `Laser sweep: stands still, then turns through ${f1(sim.P.laserSector / DEG, 0)}° in ~${f1(r.T, 0)} s` : 'No laser: ' + r.why); }
+  }
+  if (k === 'h') { view.predict = !view.predict; toast('Hop prediction ' + (view.predict ? 'on' : 'off')); }
+  if (k === 'v') { const order = ['height', 'class', 'photo', 'texture', 'camclass', 'spread', 'foot', 'conf', 'refl']; view.color = order[(order.indexOf(view.color) + 1) % order.length]; $('s_color').value = view.color; refreshColors(); toast('Colour: ' + $('s_color').selectedOptions[0].textContent); }
+  if (k === 'c') { view.cam = (view.cam + 1) % 3; $('labRs').textContent = CAMS[view.cam]; toast('Camera: ' + CAMS[view.cam]); }
+  if (k === 'f') { view.rays = !view.rays; toast('ToF rays ' + (view.rays ? 'on' : 'off')); }
+  if (k === 't') { view.truthPath = !view.truthPath; toast('True path in the map ' + (view.truthPath ? 'on' : 'off')); }
+  if (k === 'n') { const order = ['both', 'mesh', 'points', 'surfels', 'surfmesh', 'raw', 'rawmesh']; const v = order[(order.indexOf($('s_mview').value) + 1) % order.length]; $('s_mview').value = v; setMapView(v); toast('Map shows: ' + v); }
+  if (k === 'm') { sim.P.landMode = sim.P.landMode === 'mirror' ? 'estimator' : 'mirror'; $('s_land').value = sim.P.landMode; toast('Landing: ' + (sim.P.landMode === 'mirror' ? 'mirror lean' : 'velocity estimate')); }
+  if (k === 'g') { sim.P.poseMode = sim.P.poseMode === 'imu' ? 'truth' : 'imu'; $('s_pose').value = sim.P.poseMode; if (sim.P.poseMode === 'imu') { r.est.p = r.p.slice(); r.est.q = r.q.slice(); } toast('Pose source: ' + (sim.P.poseMode === 'imu' ? 'IMU + leg' : 'ground truth')); }
+  if (k === 'x') { if (r.fallen) toast('Fallen - press R to reset'); else { r.armed = !r.armed; toast(r.armed ? 'Armed' : 'Disarmed'); } }
+  if (k === 'p') { view.paused = !view.paused; toast(view.paused ? 'Paused' : 'Running'); }
+  if ('1234'.includes(k)) { view.timeScale = [0.1, 0.25, 0.5, 1][+k - 1]; toast('Speed ×' + view.timeScale); }
+  if (k === '[' || k === ']') { const v = Math.max(-10, Math.min(45, Math.round(sim.P.tofDep / DEG) + (k === ']' ? 5 : -5))); sim.P.tofDep = v * DEG; $('s_dep').value = v; $('o_dep').textContent = v + '°'; toast('ToF tilt ' + v + '°'); }
+});
+window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+window.addEventListener('blur', () => keys.clear());
+
+const shaping = { rate: 3, expo: 0.4 };
+const stickRaw = [0, 0];
+let padWarned = false;
+function readInput(dt) {
+  const k = (c) => keys.has(c);
+  const inp = sim.input;
+  // keyboard: the stick ramps towards the pressed direction at `rate`, returns faster
+  const tx = (k('w') || k('arrowup') ? 1 : 0) - (k('s') || k('arrowdown') ? 1 : 0);
+  const ty = (k('a') || k('arrowleft') ? 1 : 0) - (k('d') || k('arrowright') ? 1 : 0);
+  let tm = Math.hypot(tx, ty); const tgt = tm ? [tx / tm, ty / tm] : [0, 0];
+  for (let i = 0; i < 2; i++) {
+    const r = (tgt[i] === 0 || Math.sign(tgt[i]) !== Math.sign(stickRaw[i]) ? 3 : 1) * shaping.rate;
+    stickRaw[i] += Math.max(-r * dt, Math.min(r * dt, tgt[i] - stickRaw[i]));
+  }
+  let sx = stickRaw[0], sy = stickRaw[1], yawPad = 0;
+  // gamepad left stick (if the embedding browser allows the Gamepad API)
+  try {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (const gp of pads) {
+      if (!gp) continue;
+      const ax = gp.axes, dz = (v) => (Math.abs(v) < 0.08 ? 0 : v);
+      if (Math.hypot(dz(ax[0]), dz(ax[1])) > 0) { sx = -dz(ax[1]); sy = -dz(ax[0]); }
+      if (ax.length > 2) yawPad = -dz(ax[2]);
+      if (gp.buttons[0] && gp.buttons[0].pressed) inp.jump = true;
+      break;
+    }
+  } catch (e) { if (!padWarned) { padWarned = true; } }
+  // expo on the magnitude
+  const m = Math.min(1, Math.hypot(sx, sy));
+  const me = (1 - shaping.expo) * m + shaping.expo * m * m * m;
+  const ex = sim.explorer;
+  // any stick or scan input takes over from the autonomy
+  if (ex.active && (m > 0.2 || k(' '))) { ex.stop(); toast('Exploration stopped: you have the controls'); }
+  const ms = sim.mission;
+  if (ms.active && ms.state !== 'done' && (m > 0.2 || k(' '))) { ms.stop(); toast('Mission cancelled: you have the controls'); }
+  if (ms.active && ms.state === 'done') { ms.stop(); }
+  if (!ex.active && !ms.active) { inp.stick = m > 1e-4 ? [sx / m * me, sy / m * me] : [0, 0]; inp.scan = k(' '); }
+  $('stickDot').setAttribute('cx', (-inp.stick[1]).toFixed(3)); $('stickDot').setAttribute('cy', (-inp.stick[0]).toFixed(3));
+  inp.yawRate = ((k('q') ? 1 : 0) - (k('e') ? 1 : 0) + yawPad) * 1.6;
+  inp.winch = k('b');
+  inp.jump = k('j') || k('enter');
+}
+function setMapView(v) {
+  view.mesh = v === 'both' || v === 'mesh' || v === 'rawmesh' || v === 'surfmesh'; view.points = v === 'both' || v === 'points'; view.raw = v === 'raw' || v === 'rawmesh';
+  view.surfels = v === 'surfels' || v === 'surfmesh';
+  chunks.forEach((c) => c && (c.visible = view.mesh)); if (pts) { pts.visible = view.points; pts.userData.ver = -1; } if (rawPts) rawPts.visible = view.raw;
+  if (surf) { surf.visible = view.surfels; surf.userData.ver = -1; }
+}
+
+// settings wiring
+function bindRange(id, out, fmt, apply) { const el = $(id); const f = () => { $(out).textContent = fmt(+el.value); apply(+el.value); }; el.addEventListener('input', f); f(); }
+function wire() {
+  bindRange('s_dep', 'o_dep', (v) => v + '°', (v) => (sim.P.tofDep = v * DEG));
+  bindRange('s_lean', 'o_lean', (v) => v + '°', (v) => (sim.input.lean = v * DEG));
+  bindRange('s_rate', 'o_rate', (v) => v.toFixed(1) + ' /s', (v) => (shaping.rate = v));
+  bindRange('s_expo', 'o_expo', (v) => v.toFixed(2), (v) => (shaping.expo = v));
+  bindRange('s_cant', 'o_cant', (v) => v + '°', (v) => { sim.P.cant = v * DEG; if (sim.P.airframe === 'shuttle' && robotW) rebuildRobotModels(); });
+  $('s_gait').onchange = (e) => (sim.P.gait = e.target.value);
+  $('s_spin').onchange = (e) => (sim.P.scanSpin = +e.target.value);
+  $('s_alean').onchange = (e) => (sim.P.adaptiveLean = e.target.value === '1');
+  $('s_lost').onchange = (e) => (sim.P.lostTimeout = +e.target.value);
+  sim.P.exSpin = $('s_exspin').value;
+  $('s_laser').onchange = (e) => { sim.P.laser = e.target.checked; if (!e.target.checked) sim.laser.stop(); };
+  $('s_lres').onchange = (e) => (sim.P.laserRes = e.target.value);
+  $('s_lb').onchange = (e) => (sim.P.laserB = +e.target.value);
+  $('s_lstep').onchange = (e) => (sim.P.laserStep = +e.target.value * DEG);
+  $('s_lsec').onchange = (e) => (sim.P.laserSector = +e.target.value * DEG);
+  $('s_lcal').onchange = (e) => (sim.P.laserCal = e.target.value);
+  $('s_lpts').onchange = (e) => { view.laserPts = e.target.checked; if (laserPts) laserPts.visible = e.target.checked; };
+  $('s_tofchip').onchange = (e) => { sim.P.tofModel = e.target.value; toast(e.target.value === 'L8' ? 'VL53L8CX: ~1.7x the range under ambient light, less noise, lower power' : 'VL53L5CX'); };
+  $('s_tofmode').onchange = (e) => { sim.P.tofMode = e.target.value; $('s_tofint').disabled = e.target.value === 'cont'; };
+  $('s_tofint').onchange = (e) => (sim.P.tofInt = +e.target.value);
+  $('s_texsrc').onchange = (e) => { ATLAS.reset(e.target.value); toast(e.target.value === 'sd' ? 'Textures from the full photos (as if the SD card was read after the run)' : 'Textures from the live 80×60 thumbnails'); };
+  $('s_exspin').onchange = (e) => { sim.P.exSpin = e.target.value; toast(e.target.value === 'continuous' ? 'Exploring: spins and scans while it hops' : 'Exploring: stops and scans at each frontier'); };
+  const refUI = () => { view.refine = { minConf: +$('s_minconf').value, outliers: $('s_outl').checked, layers: $('s_layers').checked, smooth: $('s_smooth').checked, priority: $('s_prio').checked }; $('s_minconf_v').textContent = (+$('s_minconf').value).toFixed(2); sim.mapper.refine = view.refine; if (sim.mapper.nmsCache) sim.mapper.nmsCache.clear(); refreshColors(); };
+  ['s_minconf', 's_outl', 's_layers', 's_smooth', 's_prio'].forEach((id) => ($(id).oninput = refUI));
+  refUI();
+  $('s_scan').onchange = (e) => (sim.P.scanRate = +e.target.value * DEG);
+  $('s_mot').onchange = (e) => (sim.P.tMaxRef = +e.target.value);
+  $('s_desc').onchange = (e) => { const v = e.target.value; sim.P.descent = v !== 'off'; if (v !== 'off') sim.P.descSpin = +v * DEG; };
+  $('s_air').onchange = (e) => { sim.P.airframe = e.target.value; rebuildRobotModels(); toast(e.target.value === 'ring' ? 'Ring: tangential props' : 'Shuttlecock: X props, cant ' + Math.round(sim.P.cant / DEG) + '°'); };
+  $('s_idle').onchange = (e) => (sim.P.idleMode = e.target.value);
+  $('s_mview').onchange = (e) => setMapView(e.target.value);
+  $('s_color').onchange = (e) => { view.color = e.target.value; refreshColors(); };
+  $('s_cone').onchange = (e) => { sim.mapper.cone = e.target.checked; sim.P.coneCarve = e.target.checked; };
+  $('s_env').onchange = (e) => { sim.P.env = e.target.value; setup(seed); toast(e.target.value === 'bunker' ? 'Bunker #' + seed + '. Drop relays with Y before the signal dies.' : 'Bando'); canvas.focus(); };
+  $('s_light').onchange = (e) => (sim.P.light = e.target.value);
+  $('s_things').onchange = (e) => { sim.P.things = +e.target.value; if (sim.P.env === 'bunker') { setup(seed); toast('New descent'); } };
+  $('s_cut').onchange = (e) => (view.cut = e.target.checked);
+  const windUpd = () => { const s = +$('s_wind').value, d = +$('s_wdir').value * DEG; sim.P.wind = [-Math.sin(d) * s, -Math.cos(d) * s, 0]; };
+  bindRange('s_wind', 'o_wind', (v) => v + ' m/s', windUpd);
+  bindRange('s_wdir', 'o_wdir', (v) => v + '°', windUpd);
+  bindRange('s_off', 'o_off', (v) => v.toFixed(2).replace(/0$/, '') + ' mm', (v) => (sim.P.legOffset = v / 1000));
+  bindRange('s_tx', 'o_tx', (v) => v + ' dBm', (v) => (sim.P.txPower = v));
+  $('s_zones').onchange = (e) => (sim.P.tofZones = +e.target.value);
+  $('s_amb').onchange = (e) => (sim.P.tofAmbientRange = +e.target.value);
+  $('s_land').onchange = (e) => (sim.P.landMode = e.target.value);
+  $('s_pose').onchange = (e) => { sim.P.poseMode = e.target.value; const r = sim.robot; r.est.p = r.p.slice(); r.est.q = r.q.slice(); };
+  $('s_tooth').onchange = (e) => (sim.P.tooth = +e.target.value);
+  $('s_cell').onchange = (e) => { sim.P.mapRes = +e.target.value; sim.resetMap(); buildMapObjects(); toast(sim.P.mapRes < 0.029 ? 'Map cleared. Fine cells: carving and drawing get slower; normals and scan matching use a 5 cm summary grid' : 'Map cleared, new cell size'); };
+  $('s_sf').onchange = (e) => (sim.P.storeForward = e.target.checked);
+  $('s_loop').onchange = (e) => (sim.P.loopClose = e.target.checked);
+  $('s_up').onchange = (e) => (sim.P.smUplink = e.target.checked);
+  $('s_cam').onchange = (e) => { const v = e.target.value; sim.P.camMode = v === 'off' ? 'off' : 'on'; if (v !== 'off') sim.P.camRes = v; };
+  $('s_led').onchange = (e) => (sim.P.camLed = e.target.value);
+  $('s_camw').onchange = (e) => (sim.P.camWhen = e.target.value);
+  $('s_camp').onchange = (e) => (sim.P.camSpinPause = e.target.checked);
+  $('s_camf').onchange = (e) => { sim.P.camFuse = e.target.checked; sim.mapper.fuseCam = e.target.checked; refreshColors(); };
+  $('s_sm').onchange = (e) => { sim.P.scanMatch = e.target.checked; sim.matcher.reset(); toast('Scan matching ' + (e.target.checked ? 'on' : 'off')); };
+  $('s_fpv').onchange = (e) => (sim.P.fpvOn = e.target.checked);
+  $('s_ff').onchange = (e) => (sim.P.gravFF = e.target.checked);
+  $('b_reset').onclick = () => { sim.robot.reset(sim.ter.spawn, Math.PI / 2, false); canvas.focus(); };
+  $('b_map').onclick = () => { sim.resetMap(); buildMapObjects(); trailEstM.geometry.setDrawRange(0, 0); canvas.focus(); };
+  $('b_seed').onclick = () => { seed++; setup(seed); canvas.focus(); toast('New site, seed ' + seed); };
+  $('drawerBtn').onclick = () => $('panel').classList.toggle('open');
+  canvas.addEventListener('pointerdown', (e) => { canvas.focus(); view.down = { x: e.clientX, y: e.clientY, b: e.button }; });
+  // point and click: a click (not a drag) on the map sends the robot there
+  canvas.addEventListener('pointerup', (e) => {
+    const d = view.down; view.down = null; if (!d || d.b !== 0 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) return;
+    const rc = canvas.getBoundingClientRect(), x = e.clientX - rc.left, y = e.clientY - rc.top, w = rc.width, h = rc.height;
+    const side = w >= h * 1.05;
+    let A; if (view.operator) A = [0, 0, w, h]; else if (side) A = [0, 0, w / 2, h]; else A = [0, h / 2, w, h / 2]; // CSS coords, y from top
+    if (x < A[0] || x > A[0] + A[2] || y < A[1] || y > A[1] + A[3]) return;
+    const ndc = new THREE.Vector2(((x - A[0]) / A[2]) * 2 - 1, -((y - A[1]) / A[3]) * 2 + 1);
+    cam.aspect = A[2] / A[3]; cam.updateProjectionMatrix();
+    const ray = new THREE.Raycaster(); ray.setFromCamera(ndc, cam);
+    const hits = ray.intersectObjects(chunks.filter((c) => c && c.visible), false).filter((hh) => hh.point.z < (sim.mapper.floorZ || 0) + 1.7);
+    let p = hits.length ? hits[0].point : null;
+    if (!p) { const pl = new THREE.Plane(new THREE.Vector3(0, 0, 1), -((sim.mapper.floorZ || 0))); const q = new THREE.Vector3(); if (ray.ray.intersectPlane(pl, q)) p = q; }
+    if (!p) return;
+    const res = sim.goto([p.x, p.y]);
+    toast(res.ok ? `Going there: ${res.n} waypoints sent. Out of range it carries on for ${sim.P.lostTimeout} s, then comes back.` : 'Cannot go: ' + res.why);
+  });
+}
+
+// ------------------------------------------------------------ telemetry
+const f1 = (v, d = 1) => (Number.isFinite(v) ? v.toFixed(d) : '–');
+const deg = (r) => f1(r / DEG, 1) + '°';
+const T = [];
+function sec(title, rows, open = true) { T.push({ title, rows, open }); }
+const R = () => sim.robot, E = () => sim.robot.est, L = () => sim.link, MP = () => sim.mapper;
+let rtf = 1, stepsPerS = 0, mapStats = { occ: 0, free: 0, volume: 0, surf: 0, veg: 0, phantom: 0 };
+const cls = (v, good, warn) => (v <= good ? 'ok' : v <= warn ? 'wa' : 'ba');
+sec('Simulation', [
+  ['Sim time', () => f1(sim.t, 1) + ' s'],
+  ['Real-time factor', () => '×' + f1(rtf, 2)],
+  ['Physics steps', () => f1(stepsPerS / 1000, 0) + ' k/s · dt ' + (sim.dt * 1e6).toFixed(0) + ' µs'],
+  ['Speed setting', () => '×' + view.timeScale + (view.paused ? ' (paused)' : '')],
+]);
+sec('Robot state', [
+  ['Phase', () => R().phase],
+  ['Pilot sequence', () => ({ idle: 'idle', wind: 'winding', wait: 'waiting for lean', fire: 'finishing → release', air: 'in the air' })[R().seq] + (R().phase === 'FLIGHT' && R().airTarget !== undefined ? ' · pre-wind to ' + f1(R().airTarget * 1000, 0) + ' mm' : '')],
+  ['Gait', () => sim.input.scan ? 'static scan · ' + f1(sim.P.scanRate / DEG, 0) + '°/s' : ({ stop: 'stop and settle', chain: 'chained hops', pogo: 'pogo (experimental)' })[sim.P.gait] + (sim.P.scanSpin ? ' · spin ' + sim.P.scanSpin + '°' : '')],
+  ['Fall brake', () => sim.P.airframe !== 'shuttle' ? 'n/a (ring props are horizontal)' : !sim.P.descent ? 'off' : R().brake ? '<span class="wa">braking · ' + f1(R().coll * 1000 / 9.81, 1) + ' g per motor</span>' : 'armed', true],
+  ['Peak g this hop / worst', () => { const b = R().broken; return `<span class="${b ? 'ba' : R().gmax > 80 ? 'wa' : ''}">${f1(R().gHop || 0, 0)} / ${f1(R().gmax || 0, 0)} g${b ? ' · leg broken' : ''}</span>`; }, true],
+  ['Stick (expo applied)', () => (sim.input.stick || [0, 0]).map((v) => f1(v, 2)).join(' / ')],
+  ['Armed', () => (R().fallen ? '<span class="ba">fallen</span>' : R().armed ? 'yes' : 'no'), true],
+  ['Hops', () => R().events.filter((e) => e.name === 'touchdown' && e.apex > 0.15).length],
+  ['Last apex', () => f1((R().lastApex || 0) * 100, 0) + ' cm'],
+  ['Last hop length', () => f1((R().lastHop || 0) * 100, 0) + ' cm'],
+  ['Ground path', () => f1(R().dist || 0, 2) + ' m'],
+  ['Landing energy captured', () => f1((R().capEta || 0) * 100, 0) + ' %'],
+]);
+sec('Attitude (true / est.)', [
+  ['Roll', () => { const a = S.eulerOf(R().q), b = S.eulerOf(E().q); return `<span class="t">${deg(a.roll)}</span> / <span class="e">${deg(b.roll)}</span>`; }, true],
+  ['Pitch', () => { const a = S.eulerOf(R().q), b = S.eulerOf(E().q); return `<span class="t">${deg(a.pitch)}</span> / <span class="e">${deg(b.pitch)}</span>`; }, true],
+  ['Yaw', () => { const a = S.eulerOf(R().q), b = S.eulerOf(E().q); return `<span class="t">${deg(a.yaw)}</span> / <span class="e">${deg(b.yaw)}</span>`; }, true],
+  ['Yaw error', () => { let d = S.yawOf(R().q) - S.yawOf(E().q); d = Math.atan2(Math.sin(d), Math.cos(d)); return deg(d); }],
+  ['Body rates', () => R().w.map((w) => f1(w / DEG, 0)).join(' / ') + ' °/s'],
+]);
+sec('Position (true / est.)', [
+  ['X', () => `<span class="t">${f1(R().p[0], 2)}</span> / <span class="e">${f1(E().p[0], 2)}</span> m`, true],
+  ['Y', () => `<span class="t">${f1(R().p[1], 2)}</span> / <span class="e">${f1(E().p[1], 2)}</span> m`, true],
+  ['Z', () => `<span class="t">${f1(R().p[2], 2)}</span> / <span class="e">${f1(E().p[2], 2)}</span> m`, true],
+  ['Horizontal drift', () => { const d = Math.hypot(R().p[0] - E().p[0], R().p[1] - E().p[1]); const pc = (R().dist || 0) > 0.5 ? ' · ' + f1(100 * d / R().dist, 1) + ' %' : ''; return `<span class="${cls(d, 0.15, 0.5)}">${f1(d * 100, 0)} cm${pc}</span>`; }, true],
+  ['Speed', () => f1(Math.hypot(...R().v), 2) + ' m/s · vz ' + f1(R().v[2], 2)],
+  ['Height above ground', () => f1((R().p[2] - sim.ter.topAt(R().p[0], R().p[1])) * 100, 0) + ' cm'],
+  ['Airspeed / drag', () => f1(R().airspeed || 0, 2) + ' m/s · ' + f1((R().dragF || 0) * 1000, 1) + ' mN'],
+]);
+sec('Leg, ratchet, winch', [
+  ['Leg compression', () => f1(R().c * 1000, 1) + ' mm of ' + sim.P.stroke * 1000],
+  ['Ratchet floor', () => (R().ratchet ? f1(R().cLock * 1000, 1) + ' mm' : 'released')],
+  ['Spring energy', () => f1(R().springE(R().c), 3) + ' J'],
+  ['Spring force', () => f1(R().legF, 1) + ' N'],
+  ['Foot normal force', () => f1(R().footN, 2) + ' N'],
+  ['Friction use', () => `<span class="${cls(R().slipRatio, 0.4, 0.65)}">${f1(Math.min(9.99, R().slipRatio), 2)} μ</span>${R().slip ? ' slipping' : ''}`, true],
+  ['Acceleration', () => f1(R().gNow, 1) + ' g · hop max ' + f1(R().gHop, 0) + ' g'],
+  ['IMU clipped samples', () => E().clip + (E().clipHop ? ' (this hop)' : '')],
+  ['Winch', () => (R().winchRate > 0 ? f1(R().winchRate * 1000, 0) + ' mm/s · ' + f1(R().winchI, 2) + ' A' : 'off')],
+]);
+sec('Props', [
+  ['Airframe', () => (sim.P.airframe === 'ring' ? 'ring, tangential' : 'shuttlecock X, cant ' + f1(sim.P.cant / DEG, 0) + '°')],
+  ['Thrust A / B / C / D', () => R().T.map((t) => f1(t / 9.81 * 1000, 1)).join(' / ') + ' g'],
+  ['Idle thrust now', () => f1((R().idleNow || 0) / 9.81 * 1000, 1) + ' g' + (sim.P.idleMode === 'adaptive' ? ' (adaptive)' : '')],
+  ['Net prop force', () => f1(Math.hypot(...(R().propF || [0, 0, 0])) * 1000, 0) + ' mN · up ' + f1((R().propF || [0, 0, 0])[2] * 1000, 0) + ' mN'],
+  ['Max thrust now', () => f1(R().tMax(R().V || 3.9) / 9.81 * 1000, 1) + ' g per motor'],
+  ['Saturated', () => (R().sat ? '<span class="wa">yes</span>' : 'no'), true],
+  ['Attitude error', () => f1((R().attErr || 0) / DEG, 1) + '°'],
+  ['Torque cmd r/p/y', () => R().tauCmd.map((t) => f1(t * 1000, 1)).join(' / ') + ' mN·m'],
+  ['Landing mode', () => (sim.P.landMode === 'mirror' ? 'mirror lean' : 'velocity estimate')],
+]);
+sec('Battery and power', [
+  ['Battery', () => `<span class="${R().V < 3.5 ? 'ba' : R().V < 3.7 ? 'wa' : ''}">${f1(R().V, 2)} V</span> · OCV ${f1(R().Vocv, 2)} V`, true],
+  ['Current', () => f1(R().I_, 2) + ' A'],
+  ['Charge left', () => f1(R().soc * 100, 1) + ' % · ' + f1(R().mAh, 1) + ' mAh used'],
+  ['Power now', () => f1(R().lastP, 2) + ' W'],
+  ['Energy so far', () => { const e = R().E; return f1(e.electronics + e.props + e.winch + e.tof + e.radio, 0) + ' J'; }],
+  ['Est. time left', () => { const e = R().E, tot = e.electronics + e.props + e.winch + e.tof + e.radio; const P = sim.t > 2 ? tot / sim.t : R().lastP; return f1(R().soc * sim.P.capAh * 3.8 * 3600 / P / 60, 1) + ' min'; }],
+]);
+sec('dToF sensor', [
+  ['Mode', () => sim.P.tofZones + '×' + sim.P.tofZones + ' @ ' + (sim.P.tofZones === 8 ? 15 : 60) + ' Hz'],
+  ['Tilt down', () => f1(sim.P.tofDep / DEG, 0) + '°'],
+  ['Frames', () => sim.tof.frames],
+  ['Valid zones', () => { const f = sim.tof.last; return f ? `${f.nValid} / ${f.N * f.N}` : '–'; }],
+  ['Nearest / farthest', () => { const f = sim.tof.last; return f && f.nValid ? f1(f.min, 2) + ' / ' + f1(f.max, 2) + ' m' : '–'; }],
+  ['Chip · ranging', () => { const o = S.tofOpt(sim.P); return (sim.P.tofModel === 'L8' ? 'VL53L8CX' : 'VL53L5CX') + ' · ' + (sim.P.tofMode === 'cont' ? 'continuous' : 'autonomous') + ' ' + f1(o.ti * 1000, 0) + ' ms'; }],
+  ['Max range (ambient)', () => f1(S.tofOpt(sim.P).range, 1) + ' m @ 50 % refl.'],
+  ['Smear per frame now', () => { const o = S.tofOpt(sim.P), w = Math.hypot(...R().w); return f1(w * o.ti / DEG, 1) + '° (zone ' + f1(sim.P.tofFov / sim.P.tofZones / DEG, 1) + '°)'; }],
+  ['Sensor power (est.)', () => f1(S.tofPower(sim.P) * 1000, 0) + ' mW'],
+  ['Zones lost to dark/shiny', () => { const f = sim.tof.last; return f ? String(f.dropDark) : '–'; }],
+  ['Seeing now', () => { const f = sim.tof.last; if (!f) return '–'; const c = {}; for (let i = 0; i < f.mats.length; i++) if (f.mats[i] >= 0) { const n = S.MATS[f.mats[i]].name; c[n] = (c[n] || 0) + 1; } return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n, v]) => n + ' ' + v).join(', ') || 'nothing'; }],
+]);
+sec('Radio link', [
+  ['Route', () => { const L = sim.link; return sim.relays.length ? (L.via ? `via relay ${L.via} of ${sim.relays.length}` : `direct (${sim.relays.length} relays down)`) : 'direct to the base'; }],
+  ['Unexplained returns', () => sim.things.length ? `${sim.things.reduce((a, t) => a + t.seenCount, 0)}` + (sim.things.some((t) => t.attacks) ? ` · contact ${sim.things.reduce((a, t) => a + t.attacks, 0)}×` : '') : '–'],
+  ['RSSI', () => `<span class="${L().rssi > -75 ? 'ok' : L().rssi > -88 ? 'wa' : 'ba'}">${f1(L().rssi, 0)} dBm</span>`, true],
+  ['Distance / obstruction', () => f1(L().dist, 1) + ' m · ' + f1(L().obsLoss, 0) + ' dB'],
+  ['Packet error rate', () => f1(L().per * 100, 1) + ' %'],
+  ['Sent / received / lost', () => `${L().tx} / ${L().rx} / ${L().lost}`],
+  ['Retries', () => L().retries],
+  ['Queue on robot', () => L().queue.length + ' pkts · ' + f1(L().queue.reduce((a, b) => a + (b.bytes || 0), 0) / 1024, 1) + ' kB'],
+  ['Latency (last)', () => f1(L().latency * 1000, 1) + ' ms'],
+  ['Throughput', () => f1(L().throughput(), 1) + ' kbit/s'],
+]);
+sec('Camera (ESP32-CAM, estimates)', [
+  ['Mode', () => sim.P.camMode === 'off' ? 'off' : (sim.P.camRes === 'qvga' ? '320×240' : '160×120') + ' · ' + ({ both: 'standing + apex', stance: 'standing', apex: 'apex' })[sim.P.camWhen]],
+  ['Photos taken / received', () => sim.cam.captures + ' / ' + ((sim.camLog || []).length)],
+  ['Last: grab · features · JPEG', () => { const t = sim.cam.timing; return t ? `${f1(t.tGrab * 1000, 0)} · ${f1(t.tFeat * 1000, 1)} · ${f1(t.tJpeg * 1000, 1)} ms` : '–'; }],
+  ['Pixels analysed / ESP32 load', () => { const t = sim.cam.timing; return t ? `${t.px.toLocaleString('en')} px · ${f1(t.tTot / sim.P.camPeriod * 100, 0)} % of one core` : '–'; }],
+  ['Exposure', () => { const t = sim.cam.timing; return t ? `${f1(t.te * 1000, 1)} ms × gain ${f1(t.ga, 1)} · LED ${t.led ? 'on' : 'off'}` : '–'; }],
+  ['Last photo', () => { const t = sim.cam.timing; return t ? `${t.where}${t.where === 'apex' ? ' (' + f1(t.h * 100, 0) + ' cm up)' : ''} · blur ${f1(t.blurPx, 1)} px · shutter skew ${f1(t.skewPx, 0)} px` : '–'; }],
+  ['Tiles: veg · not · unsure', () => { const l = sim.cam.last; if (!l) return '–'; let a = 0, b = 0, c = 0; for (const x of l.labels) x === 1 ? a++ : x === 0 ? b++ : c++; return `${a} · ${b} · ${c}`; }],
+  ['Radio per photo', () => '~2.6 kB (80×60 JPEG + 300 labels)'],
+  ['Camera energy', () => f1(R().E.camera || 0, 0) + ' J · ' + f1((R().E.camera || 0) / Math.max(1, sim.t), 2) + ' W avg'],
+]);
+sec('Laser line', [
+  ['Sweep', () => { const L = sim.laser; if (!sim.P.laser) return 'no module'; return L.state === 'idle' ? (L.done ? 'done · K for another' : 'idle (K)') : L.state + (L.state === 'sweep' ? ' ' + f1(L.progress * 100, 0) + ' %' : ''); }],
+  ['Camera mode', () => { const m = S.LASER_MODES[sim.P.laserRes]; return `${m.W}×${m.H} · ~${m.fps} fps (est.) · step ${f1(sim.P.laserStep / DEG, 2)}°`; }],
+  ['Last line', () => { const st = sim.laser.stats; return st ? `${st.lit}/${st.rows} rows · ${st.shadow} shadowed · ${st.dim} too dim · σ ${f1(st.sigPx, 2)} px` : '–'; }],
+  ['Laser points (3 mm cells)', () => (sim.laserMap ? sim.laserMap.n : 0).toLocaleString('en') + ' · ' + sim.laser.frames + ' lines'],
+  ['Error vs truth, relative to robot', () => { const t = sim.laserRelStats(); return t ? `median ${f1(t.med * 1000, 1)} mm · p90 ${f1(t.p90 * 1000, 1)} mm · ≤1 mm ${f1(t.w1 * 100, 0)} % · ≤5 mm ${f1(t.w5 * 100, 0)} %` : '–'; }],
+  ['Landing spot (laser)', () => { const l = lastPred && lastPred.land && lastPred.land.laser; return l ? `slope ${f1(l.slope / DEG, 0)}° · rough ${f1(l.rms * 1000, 1)} mm · step ${f1(l.step * 100, 1)} cm · ${l.np} pts` : 'no laser data there'; }],
+]);
+sec('Map at base station', [
+  ['Frames integrated', () => MP().frames],
+  ['Raw measurements kept', () => (MP().nRaw || 0).toLocaleString('en') + ' · ' + f1((MP().nRaw || 0) * 28 / 1048576, 1) + ' MB'],
+  ['Next landing (preview)', () => { const p = lastPred; if (!p || !p.land) return '–'; const k = p.land.kind; return `<span class="${k === 'surface' ? 'ok' : k === 'hazard' || k === 'blocked' ? 'ba' : 'wa'}">${k}</span>`; }, true],
+  ['Mission', () => { const m = sim.mission; if (!m.active) return 'none (click the map)'; const lk = sim.t - (sim.link.lastAckT || -9) < 0.5; return `${m.state}${m.why && m.state === 'return' ? ' (' + m.why + ')' : ''} · ${lk ? 'linked' : 'on its own ' + f1(m.lostT, 0) + '/' + sim.P.lostTimeout + ' s'}`; }],
+  ['Hop angle', () => { const p = sim.leanPick; return sim.input.leanAuto !== undefined && p ? `${f1(p.lean / DEG, 1)}° · ${p.by === 'map' ? 'picked on the map' : 'own hop model'} · k ${f1(R().hopK || 0, 2)} m` : 'manual ' + f1(sim.input.lean / DEG, 0) + '°'; }],
+  ['Exploration', () => { const e = sim.explorer; return e.active ? `${e.state} · ${e.goals} spots · ${e.vis.frontiers.length} frontier cells` + (e.falls ? ` · ${e.falls} self-rights` : '') : 'off (O)'; }],
+  ['Classifier vs truth', () => mapStats.conf ? `veg found ${f1(mapStats.vegOk * 100, 0)} % · surface as veg ${f1(mapStats.surfAsVeg * 100, 0)} %` : '–'],
+  ['Scan matching', () => !sim.P.scanMatch ? 'off' : (() => { const m = sim.matcher, l = m.last; return `${m.accepted}/${m.runs} fitted` + (l ? (l.ok ? ` · ${f1(l.rms * 100, 1)} cm` : l.rejected ? ' · rejected' : ' · thin') : ''); })()],
+  ['Loop closures', () => { const m = sim.matcher, l = m.lastLoop; return !sim.P.loopClose ? 'off' : m.loops + (l ? ` · last ${f1(Math.hypot(...l.dt) * 100, 0)} cm ${f1(l.dth / DEG, 1)}° over ${f1(l.span, 0)} m` : ''); }],
+  ['Corrections to robot', () => !sim.P.smUplink ? 'off' : `${R().corrApplied || 0} applied · ${sim.upRx || 0}/${sim.upTx || 0} rx`],
+  ['Map offset', () => { const m = sim.matcher; return m.t.map((v) => f1(v * 100, 0)).join(' ') + ' cm ' + f1(m.th / DEG, 1) + '°'; }],
+  ['Pose error vs truth', () => { const f = sim.lastRx; if (!f || !f.pTrue) return '–'; const e = Math.hypot(f.pHat[0] - f.pTrue[0], f.pHat[1] - f.pTrue[1], f.pHat[2] - f.pTrue[2]); return `<span class="${e < 0.08 ? 'ok' : e < 0.2 ? 'wa' : 'ba'}">${f1(e * 100, 1)} cm</span>`; }, true],
+  ['Point cells (all / shown)', () => MP().np.toLocaleString('en') + ' / ' + mapStats.occ.toLocaleString('en') + ' · cell ' + f1(MP().res * 1000, 0) + ' mm'],
+  ['Occupied voxels', () => mapStats.occ.toLocaleString('en') + ' · ' + f1(mapStats.volume, 2) + ' m³'],
+  ['Surface triangles', () => (mapStats.tris || 0).toLocaleString('en')],
+  ['Cells erased by carving', () => mapStats.free.toLocaleString('en')],
+  ['On a real surface', () => `<span class="${mapStats.surf > 0.8 ? 'ok' : mapStats.surf > 0.6 ? 'wa' : 'ba'}">${f1(mapStats.surf * 100, 0)} %</span>`, true],
+  ['Vegetation (grass, leaves)', () => f1(mapStats.veg * 100, 0) + ' %'],
+  ['Shown cells vs. truth (no grass)', () => { const t = mapStats.te; return t ? `median ${f1(t.med * 1000, 0)} mm · p90 ${t.p90 >= 0.15 ? '>150' : f1(t.p90 * 1000, 0)} mm · ≤1 cm ${f1(t.w1 * 100, 0)} % · ≤5 cm ${f1(t.w5 * 100, 0)} %` : '–'; }],
+  ['Phantom (drift, blur, noise)', () => `<span class="${mapStats.phantom < 0.08 ? 'ok' : mapStats.phantom < 0.18 ? 'wa' : 'ba'}">${f1(mapStats.phantom * 100, 0)} %</span>`, true],
+]);
+function buildTele() {
+  const html = T.map((s, si) => `<details ${s.open ? 'open' : ''}><summary>${s.title}</summary>` +
+    (s.title === 'Battery and power' ? '<div id="bars"></div>' : '') +
+    `<table>${s.rows.map((r, ri) => `<tr><td>${r[0]}</td><td id="tv${si}_${ri}"></td></tr>`).join('')}</table></details>`).join('');
+  $('tele').innerHTML = html;
+}
+function updTele() {
+  T.forEach((s, si) => s.rows.forEach((r, ri) => {
+    const el = $('tv' + si + '_' + ri); if (!el) return;
+    let v; try { v = r[1](); } catch (e) { v = '–'; }
+    if (r[2]) el.innerHTML = v; else el.textContent = v;
+  }));
+  const pp = R().Pparts;
+  if (pp) {
+    const items = [['Electronics', pp.electronics], ['Props', pp.props], ['Winch', pp.winch], ['dToF', pp.tof], ['Camera', pp.camera || 0], ['Radio', pp.radio]];
+    const mx = Math.max(4, ...items.map((i) => i[1]));
+    $('bars').innerHTML = items.map(([n, v]) => `<div class="bar"><span>${n}</span><i><b style="width:${(100 * v / mx).toFixed(1)}%"></b></i><em>${v.toFixed(2)} W</em></div>`).join('');
+  }
+  const st = $('status'); const r = R();
+  st.textContent = r.broken ? 'LEG BROKEN (' + f1(r.gmax, 0) + ' g) · press R' : r.fallen ? 'FALLEN · press R' : r.phase + (r.seq !== 'idle' ? ' · ' + r.seq : '');
+  st.style.background = r.fallen ? 'rgba(180,35,24,.85)' : 'rgba(10,13,18,.72)';
+  const fresh = sim.t - (sim.lastRxT || 0) < 0.3;
+  $('linkDot').style.background = fresh ? '#3ccf7e' : (L().queue.length ? '#f2b544' : '#ff6b5e');
+}
+
+// ------------------------------------------------------------ per-frame visuals
+const tmpQ = new THREE.Quaternion(), tmpV = new THREE.Vector3();
+function poseRobot(grp, p, q, c) {
+  grp.position.set(p[0], p[1], p[2]);
+  grp.quaternion.set(q[1], q[2], q[3], q[0]);
+  const s = sim.P.lExt - c;
+  const leg = grp.userData.leg, foot = grp.userData.foot;
+  const top = -0.015, bot = -s;
+  leg.position.set(sim.P.legOffset, 0, (top + bot) / 2); leg.scale.set(1, top - bot, 1);
+  foot.position.set(sim.P.legOffset, 0, bot);
+}
+let spinT = 0;
+function updateVisuals(dtReal) {
+  const r = sim.robot;
+  poseRobot(robotW, r.p, r.q, r.c);
+  // props spin and blur discs
+  robotW.userData.props.forEach((pr, i) => {
+    const t = r.T[i];
+    pr.ang += dtReal * (t > 0 ? 60 + 900 * Math.sqrt(t / 0.2) : 0);
+    pr.spin.rotation.z = pr.ang;
+    const blur = Math.min(1, t / 0.004);
+    pr.disc.material.opacity = 0.18 * blur + 0.05 * blur * Math.sqrt(t / 0.2);
+    pr.spin.visible = t < 0.004;
+  });
+  // the base station only knows the last received pose
+  const fr = sim.lastRx;
+  if (fr) { poseRobot(robotM, fr.pHat, fr.qHat, 0.02); }
+  robotM.userData.props.forEach((pr) => { pr.spin.visible = false; });
+  // sun and shadow box follow the robot
+  sun.position.set(r.p[0] + SUN_DIR.x * 12, r.p[1] + SUN_DIR.y * 12, r.p[2] + SUN_DIR.z * 12);
+  sun.target.position.set(r.p[0], r.p[1], r.p[2]);
+  world.userData.sky.position.set(cam.position.x, cam.position.y, 0);
+  // ToF rays (truth)
+  const f = sim.tof.last;
+  raysW.visible = hitsW.visible = view.rays && !!f;
+  if (f && view.rays) {
+    const pa = raysW.geometry.attributes.position.array, ca = raysW.geometry.attributes.color.array, ha = hitsW.geometry.attributes.position.array;
+    const n = f.N * f.N;
+    const R = S.qmat(r.q), cd = Math.cos(f.dep), sd = Math.sin(f.dep), zw = f.fov / f.N;
+    for (let k = 0; k < 64; k++) {
+      if (k >= n) { pa.fill(0, k * 6, k * 6 + 6); ha.fill(0, k * 3, k * 3 + 3); continue; }
+      const i = Math.floor(k / f.N), j = k % f.N;
+      pa[k * 6] = f.origin[0]; pa[k * 6 + 1] = f.origin[1]; pa[k * 6 + 2] = f.origin[2];
+      if (f.valid[k]) {
+        pa[k * 6 + 3] = f.hits[k * 3]; pa[k * 6 + 4] = f.hits[k * 3 + 1]; pa[k * 6 + 5] = f.hits[k * 3 + 2];
+        ha[k * 3] = f.hits[k * 3]; ha[k * 3 + 1] = f.hits[k * 3 + 1]; ha[k * 3 + 2] = f.hits[k * 3 + 2];
+        ca.set([0.2, 1, 0.6, 0.2, 1, 0.6], k * 6);
+      } else {
+        const az = (j - (f.N - 1) / 2) * zw, el = ((f.N - 1) / 2 - i) * zw;
+        let d = [1, -Math.tan(az), Math.tan(el)]; const l = Math.hypot(...d); d = d.map((x) => x / l);
+        const dw = S.mv(R, [d[0] * cd + d[2] * sd, d[1], -d[0] * sd + d[2] * cd]);
+        pa[k * 6 + 3] = f.origin[0] + dw[0] * 0.5; pa[k * 6 + 4] = f.origin[1] + dw[1] * 0.5; pa[k * 6 + 5] = f.origin[2] + dw[2] * 0.5;
+        ha[k * 3] = ha[k * 3 + 1] = 0; ha[k * 3 + 2] = -50;
+        ca.set([1, 0.35, 0.3, 0.3, 0.1, 0.1], k * 6);
+      }
+    }
+    raysW.geometry.attributes.position.needsUpdate = true; raysW.geometry.attributes.color.needsUpdate = true; hitsW.geometry.attributes.position.needsUpdate = true;
+  }
+  // received rays in the map (estimated pose)
+  raysM.visible = view.rays && !!fr;
+  if (fr && view.rays) {
+    const pa = raysM.geometry.attributes.position.array, ca = raysM.geometry.attributes.color.array;
+    const R = S.qmat(fr.qHat), cd = Math.cos(fr.dep), sd = Math.sin(fr.dep), zw = fr.fov / fr.N, n = fr.N * fr.N;
+    const o = S.mv(R, fr.pos); o[0] += fr.pHat[0]; o[1] += fr.pHat[1]; o[2] += fr.pHat[2];
+    for (let k = 0; k < 64; k++) {
+      if (k >= n || !fr.valid[k]) { pa.fill(0, k * 6, k * 6 + 6); continue; }
+      const i = Math.floor(k / fr.N), j = k % fr.N;
+      const az = (j - (fr.N - 1) / 2) * zw, el = ((fr.N - 1) / 2 - i) * zw;
+      let d = [1, -Math.tan(az), Math.tan(el)]; const l = Math.hypot(...d); d = d.map((x) => x / l);
+      const dw = S.mv(R, [d[0] * cd + d[2] * sd, d[1], -d[0] * sd + d[2] * cd]);
+      const rg = fr.ranges[k];
+      pa.set([o[0], o[1], o[2], o[0] + dw[0] * rg, o[1] + dw[1] * rg, o[2] + dw[2] * rg], k * 6);
+      ca.set([0.42, 0.58, 1, 0.42, 0.58, 1], k * 6);
+    }
+    raysM.geometry.attributes.position.needsUpdate = true; raysM.geometry.attributes.color.needsUpdate = true;
+  }
+  // trails
+  const tt = sim.trueTrail, n1 = Math.min(tt.length, 20000);
+  [trailW, trailTruthM].forEach((tr) => {
+    const a = tr.geometry.attributes.position.array;
+    const start = tr.geometry.drawRange.count;
+    for (let i = start; i < n1; i++) { a[i * 3] = tt[i][0]; a[i * 3 + 1] = tt[i][1]; a[i * 3 + 2] = tt[i][2]; }
+    if (n1 > start) { tr.geometry.attributes.position.needsUpdate = true; tr.geometry.setDrawRange(0, n1); }
+  });
+  trailTruthM.visible = view.truthPath;
+  // the base station rebuilt its map (loop closure, clear, new cell size): start the map view over
+  if (view.refine && sim.mapper.refine !== view.refine) { sim.mapper.refine = view.refine; sim.mapper.nmsCache = new Map(); }
+  if (sim.mapVersion !== view.mapVersion) {
+    view.mapVersion = sim.mapVersion; buildMapObjects(); trailEstM.geometry.setDrawRange(0, 0);
+    if (sim.matcher && sim.matcher.lastLoop && sim.t - sim.matcher.lastLoop.t < 0.5) toast('Loop closed: map corrected by ' + f1(Math.hypot(...sim.matcher.lastLoop.dt) * 100, 0) + ' cm, ' + f1(sim.matcher.lastLoop.dth / DEG, 1) + '°');
+  }
+  {
+    const et = sim.mapper.trail, n2 = Math.min(et.length, 20000), a = trailEstM.geometry.attributes.position.array, s0 = trailEstM.geometry.drawRange.count;
+    for (let i = s0; i < n2; i++) { a[i * 3] = et[i][0]; a[i * 3 + 1] = et[i][1]; a[i * 3 + 2] = et[i][2]; }
+    if (n2 > s0) { trailEstM.geometry.attributes.position.needsUpdate = true; trailEstM.geometry.setDrawRange(0, n2); }
+  }
+  // points: one per occupied cell (mean of its hits), rebuilt a few times a second - no budget
+  const mp = sim.mapper;
+  const nowMs = performance.now();
+  if (pts && pts.visible && (mp.hits !== pts.userData.ver) && nowMs - pts.userData.t > 250) {
+    pts.userData.ver = mp.hits; pts.userData.t = nowMs;
+    const g = pts.geometry;
+    const pc = mp.pointCloud(g.attributes.position.array);
+    if (pc.arr !== g.attributes.position.array) {
+      g.setAttribute('position', new THREE.BufferAttribute(pc.arr, 3));
+      g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(pc.arr.length), 3));
+    }
+    const pa = g.attributes.position.array, ca = g.attributes.color.array, tmp = [0, 0, 0];
+    for (let i = 0; i < pc.count; i++) { cellColor(mp, pc.sl[i], pa[i * 3 + 2], tmp); ca[i * 3] = tmp[0] * 1.15; ca[i * 3 + 1] = tmp[1] * 1.15; ca[i * 3 + 2] = tmp[2] * 1.15; }
+    g.attributes.position.needsUpdate = true; g.attributes.color.needsUpdate = true;
+    g.setDrawRange(0, pc.count);
+  }
+  if (view.surfels && (!surf || (mp.hits !== surf.userData.ver && nowMs - surf.userData.t > 400))) {
+    updateSurfels(mp); surf.visible = true; surf.userData.ver = mp.hits; surf.userData.t = nowMs;
+  }
+  if (view.laserPts && sim.laserMap && sim.laserMap.n && (!laserPts || nowMs - laserPts.userData.t > 300)) { updateLaserPts(); laserPts.userData.t = nowMs; }
+  { const lh = sim.laser.lastHits, on = lh && sim.t - lh.t < 0.35 && sim.laser.state !== 'idle';
+    laserLine.visible = !!on;
+    if (on && laserLine.userData.t !== lh.t) { laserLine.userData.t = lh.t; const a = laserLine.geometry.attributes.position.array, n = Math.min(1500, lh.pts.length); for (let i = 0; i < n; i++) { a[i * 3] = lh.pts[i][0]; a[i * 3 + 1] = lh.pts[i][1]; a[i * 3 + 2] = lh.pts[i][2]; } laserLine.geometry.setDrawRange(0, n); laserLine.geometry.attributes.position.needsUpdate = true; } }
+  // raw measurements: the mapper's own array is the vertex buffer, colours appended as points arrive
+  if (rawPts && rawPts.visible && mp.nRaw > rawPts.userData.n) {
+    const g = rawPts.geometry;
+    if (rawPts.userData.arr !== mp.raw) {
+      rawPts.userData.arr = mp.raw;
+      g.setAttribute('position', new THREE.BufferAttribute(mp.raw, 3));
+      g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(mp.raw.length), 3));
+      rawPts.userData.n = 0;
+    }
+    const n0 = rawPts.userData.n, n1 = mp.nRaw, ca = g.attributes.color.array, tmp = [0, 0, 0];
+    for (let i = n0; i < n1; i++) { rawColor(mp.rawA, i, mp.raw[i * 3 + 2], tmp); ca[i * 3] = tmp[0]; ca[i * 3 + 1] = tmp[1]; ca[i * 3 + 2] = tmp[2]; }
+    g.attributes.position.needsUpdate = true; g.attributes.color.needsUpdate = true;
+    g.setDrawRange(0, n1); rawPts.userData.n = n1;
+  }
+  // mesh chunks (a few per frame)
+  let budget = mp.dirty.size > 60 ? 40 : 6;
+  for (const ci of mp.dirty) { if (budget-- <= 0) break; mp.dirty.delete(ci); rebuildChunk(ci); }
+  updOverlays();
+  drawCam();
+  updDark();
+  updMission();
+  // base LED
+  baseW.userData.led.material.color.setHex(sim.t - (sim.lastRxT || 0) < 0.3 ? 0x3ccf7e : 0xff6b5e);
+}
+
+// ------------------------------------------------------------ camera + render
+let lastTarget = new THREE.Vector3();
+function updateCamera() {
+  const r = sim.robot;
+  if (view.cam === 0) {
+    const tgt = new THREE.Vector3(r.p[0], r.p[1], r.p[2] - 0.02);
+    const d = tgt.clone().sub(controls.target).multiplyScalar(0.12);
+    controls.target.add(d); cam.position.add(d);
+  }
+  controls.update();
+  // FPV camera sits on the FPV cam, looks forward, slight up tilt
+  const R = S.qmat(r.q);
+  const p = S.mv(R, [0.03, 0, 0.032]);
+  fpvCam.position.set(r.p[0] + p[0], r.p[1] + p[1], r.p[2] + p[2]);
+  const fwd = S.mv(R, [Math.cos(10 * DEG), 0, Math.sin(10 * DEG)]), up = S.mv(R, [0, 0, 1]);
+  fpvCam.up.set(up[0], up[1], up[2]);
+  fpvCam.lookAt(fpvCam.position.x + fwd[0], fpvCam.position.y + fwd[1], fpvCam.position.z + fwd[2]);
+}
+function render() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const pr = renderer.getPixelRatio();
+  if (canvas.width !== Math.floor(w * pr) || canvas.height !== Math.floor(h * pr)) renderer.setSize(w, h, false);
+  const side = w >= h * 1.05;
+  const split = $('split');
+  let A, B; // A = map, B = world  (x, y, w, h) in CSS px, y from bottom
+  if (side) { A = [0, 0, w / 2, h]; B = [w / 2, 0, w - w / 2, h]; Object.assign(split.style, { left: '50%', top: '0', bottom: '0', width: '2px', height: 'auto', right: 'auto' }); $('labR').style.cssText = `left:${w / 2 + 10}px`; }
+  else { B = [0, h / 2, w, h / 2]; A = [0, 0, w, h / 2]; Object.assign(split.style, { left: '0', right: '0', top: '50%', bottom: 'auto', height: '2px', width: 'auto' }); $('labR').style.cssText = 'left:10px'; $('labL').style.top = (h / 2 + 10) + 'px'; }
+  if (side) $('labL').style.top = '10px';
+  if (view.operator) { A = [0, 0, w, h]; split.style.display = 'none'; $('labR').style.display = 'none'; $('labL').style.top = '10px'; }
+  else { split.style.display = ''; $('labR').style.display = ''; }
+  // map (the ceiling is cut off so it can be seen from above)
+  clipPlane.constant = view.cut ? ((sim.mapper.floorZ === undefined ? 0 : sim.mapper.floorZ) + 1.9) : 1e6;
+  renderer.setViewport(...A); renderer.setScissor(...A);
+  cam.aspect = A[2] / A[3]; cam.updateProjectionMatrix();
+  renderer.render(mapS, cam);
+  if (view.operator) return;
+  // world
+  renderer.setViewport(...B); renderer.setScissor(...B);
+  const wc = view.cam === 2 ? fpvCam : cam;
+  wc.aspect = B[2] / B[3]; wc.updateProjectionMatrix();
+  robotW.visible = view.cam !== 2;
+  renderer.render(world, wc);
+  robotW.visible = true;
+}
+
+// ------------------------------------------------------------ main loop
+let last = performance.now(), acc = 0, teleT = 0, statT = 0, stepCount = 0, stepT0 = performance.now();
+function frame(now) {
+  const dtReal = Math.min(0.1, (now - last) / 1000); last = now;
+  readInput(dtReal);
+  if (!view.paused) {
+    acc += dtReal * view.timeScale;
+    const maxSteps = Math.round(0.06 / sim.dt);
+    let n = Math.floor(acc / sim.dt);
+    const t0 = performance.now();
+    if (n > maxSteps) { n = maxSteps; acc = 0; } else acc -= n * sim.dt;
+    for (let i = 0; i < n; i++) sim.step();
+    stepCount += n;
+    const used = (performance.now() - t0) / 1000;
+    if (dtReal > 0) rtf = rtf * 0.95 + 0.05 * (n * sim.dt / dtReal);
+    void used;
+  }
+  if (now - stepT0 > 1000) { stepsPerS = stepCount * 1000 / (now - stepT0); stepCount = 0; stepT0 = now; }
+  updateVisuals(dtReal);
+  updateCamera();
+  render();
+  if (now - teleT > 120) { teleT = now; updTele(); }
+  if (now - statT > 1000) { statT = now; mapStats = sim.mapper.stats(); mapStats.te = sim.mapper.truthError(); }
+  requestAnimationFrame(frame);
+}
+
+// ------------------------------------------------------------ boot
+setTimeout(() => {
+  try {
+    setup(seed);
+    buildTele(); wire();
+    $('loading').remove();
+    canvas.focus();
+    toast('Hold J to hop forward with W - drag to orbit');
+    requestAnimationFrame(frame);
+  } catch (err) {
+    $('loading').textContent = 'Failed to start: ' + err.message;
+    throw err;
+  }
+}, 30);
+}
+</script>
+</body>
+</html>
