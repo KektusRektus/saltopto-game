@@ -45,3 +45,27 @@ for (const seed of [1, 7, 42]) { const ter = new S.Terrain(seed, 24, 0.05, 'bunk
   const edge = [[0, 0, 0], [3, 4, 0], [1e-200, 1e-200, 1e-200], [1e200, 1e200, 1e200], [-2, 0, 5e-324], [1, 1e-17, 1e-17]];
   save('math_seed2024', { cases, hypotEdge: edge.map((e) => ({ in: e, out: Math.hypot(...e) })) });
 }
+
+// 6. Bunker terrain beyond the prims: layout, heightfield hash and queries (height, normal, material, contact,
+//    solidAt, topAt, rays) at reproducible random points. Section 4 stays as it is.
+{ const fnv = (bytes) => { let h = 0x811c9dc5; for (let i = 0; i < bytes.length; i++) { h ^= bytes[i]; h = Math.imul(h, 0x01000193); } return h >>> 0; };
+  for (const seed of [1, 7, 42]) {
+    const ter = new S.Terrain(seed, 24, 0.05, 'bunker'), rng = S.mulberry32(99), r = (a, b) => a + (b - a) * rng(), L = ter.size / 2 - 0.5;
+    const points = [], rays = [];
+    for (let i = 0; i < 300; i++) {
+      const p = [r(-L, L), r(-L, L), r(-0.05, 2.6)], c = ter.contact(p);
+      points.push({ p, height: ter.height(p[0], p[1]), normal: ter.normal(p[0], p[1]), mat: ter.mat(p[0], p[1]), solid: ter.solidAt(p), contact: c && { pen: c.pen, n: c.n }, top: ter.topAt(p[0], p[1]) });
+    }
+    for (let i = 0; i < 300; i++) {
+      const o = [r(-L, L), r(-L, L), r(0.05, 2.2)], d = (() => { const v = [r(-1, 1), r(-1, 1), r(-1, 0.6)], l = Math.hypot(...v); return v.map((x) => x / l); })();
+      const h = ter.rayAll(o, d, 8, null);
+      rays.push({ o, d, hit: h && { t: h.t, n: h.n, mat: h.mat } });
+    }
+    save('terrain_bunker_' + seed, {
+      N: ter.N, open: Array.from(ter.open).join(''), openN: ter.openN, openG: ter.openG,
+      rooms: ter.rooms.map((m) => ({ i: m.i, j: m.j, cx: m.cx, cy: m.cy, w: m.w, h: m.h, big: m.big })), startRoom: ter.rooms.indexOf(ter.startRoom),
+      spawn: ter.spawn, base: ter.base, puddles: ter.puddles, labels: ter.labels,
+      hHash: fnv(new Uint8Array(ter.h.buffer)), mHash: fnv(ter.m), hSample: Array.from(ter.h.filter((_, i) => i % 997 === 0)), mSample: Array.from(ter.m.filter((_, i) => i % 997 === 0)),
+      points, rays });
+  }
+}
