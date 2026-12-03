@@ -14,8 +14,14 @@ namespace Saltopto.Tests.Performance;
 /// The budget is about a player's machine. Shared CI runners (GitHub sets CI=true) are about half as fast and noisy,
 /// so there only a coarse regression guard applies (DECISIONS.md).
 /// </summary>
+[Collection(Name)]
 public class HopperBenchmarkTests
 {
+    /// <summary>Runs on its own, after the parallel tests: other tests on the same cores would halve the numbers.</summary>
+    [CollectionDefinition(Name, DisableParallelization = true)]
+    public sealed class Serial { }
+    public const string Name = "Performance (serial)";
+
     private const double BudgetTicksPerSecond = 1.0 / 60 / World.Dt / 2e-3; // 166 667
     private const double CiGuardTicksPerSecond = 3 / World.Dt; // 3x real time = 60 000
     private static bool OnCi => System.Environment.GetEnvironmentVariable("CI") == "true";

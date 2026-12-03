@@ -99,32 +99,50 @@ public class HopperGoldenTests
         }
     }
 
-    /// <summary>After the exact window (docs/ARCHITECTURE.md: then compare statistics): the same sequence of events,
-    /// real hops (apex &gt; 5 cm) within 1 % in apex height and length, releases and their lift-offs within 1 ms,
-    /// energy used within 1 %, end position within 1 cm after 11 s.</summary>
+    /// <summary>After the exact window (docs/ARCHITECTURE.md: then compare statistics): the same sequence of real
+    /// hop events, real hops (apex &gt; 5 cm) within 1 % in apex height and length, releases and their lift-offs within
+    /// 1 ms, energy used within 1 %, end position within 1 cm after 11 s.
+    /// The few-millimetre bounces after a landing are left out: they are chaotic, and Linux and Windows libm
+    /// (1 ulp apart) already disagree on how many there are (CI, 2026-12-03; DECISIONS.md).</summary>
     [Fact]
     public void Hop_statistics_match_over_the_whole_run()
     {
         Run r = Cached.Value;
-        Assert.Equal(r.RefEvents.Select(e => e.Name), r.PortEvents.Select(e => e.Name));
-        for (int i = 0; i < r.RefEvents.Count; i++)
+        var refHops = RealHopEvents(r.RefEvents.Select(e => (e.Name, e.Apex)).ToList()).Select(i => r.RefEvents[i]).ToList();
+        var portHops = RealHopEvents(r.PortEvents.Select(e => (e.Name, e.Value)).ToList()).Select(i => r.PortEvents[i]).ToList();
+        Assert.Equal(refHops.Select(e => e.Name), portHops.Select(e => e.Name));
+        Assert.Contains(refHops, e => e.Name == "release");
+        for (int i = 0; i < refHops.Count; i++)
         {
-            RefEvent a = r.RefEvents[i];
-            RobotEvent b = r.PortEvents[i];
-            // Timing of real hops only: a release and the lift-off it causes. The few-millimetre bounces after a
-            // landing are chaotic (their count and order still have to match, above).
-            bool realLiftoff = a.Name == "liftoff" && i > 0 && r.RefEvents[i - 1].Name == "release";
-            if (a.Name == "release" || realLiftoff) Assert.True(Math.Abs(a.T - b.T) < 1e-3, $"{a.Name} at {a.T} vs {b.T}");
-            if (a.Name == "touchdown" && a.Apex > 0.05)
+            RefEvent a = refHops[i];
+            RobotEvent b = portHops[i];
+            if (a.Name is "release" or "liftoff") Assert.True(Math.Abs(a.T - b.T) < 1e-3, $"{a.Name} at {a.T} vs {b.T}");
+            if (a.Name == "touchdown")
             {
                 Assert.True(Math.Abs(a.Apex - b.Value) < 0.01 * a.Apex, $"apex {a.Apex} vs {b.Value}");
                 Assert.True(Math.Abs(a.Hop - b.Value2) < 0.01 * Math.Max(a.Hop, 0.01), $"hop length {a.Hop} vs {b.Value2}");
             }
         }
         Sample end = r.Ref[^1], endPort = r.Port[^1];
-        Assert.Equal(end.Hops, endPort.Hops);
         Assert.True(Math.Abs((1 - end.Soc) - (1 - endPort.Soc)) < 0.01 * (1 - end.Soc), $"energy used {1 - end.Soc} vs {1 - endPort.Soc}");
         Assert.True((end.P - endPort.P).Length < 0.01, $"end position {end.P} vs {endPort.P}");
+    }
+
+    /// <summary>Indices of the events that belong to real hops: every event other than lift-off and touchdown, a
+    /// lift-off right after a release, and a touchdown after an apex above 5 cm.</summary>
+    private static IEnumerable<int> RealHopEvents(List<(string Name, double Apex)> events)
+    {
+        for (int i = 0; i < events.Count; i++)
+        {
+            (string name, double apex) = events[i];
+            bool keep = name switch
+            {
+                "liftoff" => i > 0 && events[i - 1].Name == "release",
+                "touchdown" => apex > 0.05,
+                _ => true,
+            };
+            if (keep) yield return i;
+        }
     }
 
     [Fact]
