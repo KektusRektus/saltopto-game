@@ -2,13 +2,16 @@ using System.Collections.Generic;
 using Godot;
 using Saltopto.Base;
 using Saltopto.Base.Mapping;
+using Saltopto.Sim.Numerics;
 
 namespace Saltopto.Game.Debug;
 
 /// <summary>
 /// The base station's map as the operator would see it: built only from received packets. Points (cell means,
 /// coloured by height) and the surface triangles from the 8x8 zone grids, both from the snapshots the base station
-/// prepares (<see cref="BaseStation.DisplayPoints"/>, <see cref="BaseStation.TakeChunkUpdates"/>).
+/// prepares (<see cref="BaseStation.DisplayPoints"/>, <see cref="BaseStation.TakeChunkUpdates"/>), and the robot
+/// where the base station believes it is (the pose of the last received frame, corrected by scan matching). That
+/// pose and the map share one frame; the true robot does not (reference: <c>robotM</c> at <c>sim.lastRx</c>).
 /// </summary>
 public partial class BaseMapView : Node3D
 {
@@ -18,6 +21,7 @@ public partial class BaseMapView : Node3D
     private int _serial = -1;
     private readonly MeshInstance3D _points;
     private readonly Node3D _surfaceRoot;
+    private readonly Node3D _ghost;
     private readonly Dictionary<int, MeshInstance3D> _chunks = new();
     private readonly StandardMaterial3D _pointMaterial = new()
     {
@@ -36,6 +40,23 @@ public partial class BaseMapView : Node3D
         Name = "BaseMap";
         _points = new MeshInstance3D { Name = "Points", MaterialOverride = _pointMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _surfaceRoot = new Node3D { Name = "Surface" };
+        _ghost = BuildGhost();
+    }
+
+    /// <summary>The robot as the base station knows it (follow this when the true level is hidden).</summary>
+    public Node3D Robot => _ghost;
+
+    /// <summary>A simple robot shape: body, heading nose and leg, cyan, unshaded.</summary>
+    private static Node3D BuildGhost()
+    {
+        var mat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.3f, 0.95f, 1f) };
+        var g = new Node3D { Name = "BaseRobot", Visible = false };
+        g.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.05f, Height = 0.1f }, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        // nose along body +x (Godot +x)
+        g.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.08f, 0.015f, 0.015f) }, Position = new Vector3(0.07f, 0, 0), MaterialOverride = mat });
+        // leg down to the foot (0.11 m below the body centre when standing)
+        g.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.005f, BottomRadius = 0.005f, Height = 0.11f }, Position = new Vector3(0, -0.055f, 0), MaterialOverride = mat });
+        return g;
     }
 
     public BaseMapView() : this(null!) { }
@@ -44,6 +65,7 @@ public partial class BaseMapView : Node3D
     {
         AddChild(_points);
         AddChild(_surfaceRoot);
+        AddChild(_ghost);
         ApplyMode();
     }
 
@@ -55,6 +77,7 @@ public partial class BaseMapView : Node3D
         foreach (MeshInstance3D m in _chunks.Values) m.QueueFree();
         _chunks.Clear();
         _points.Mesh = null;
+        _ghost.Visible = false;
     }
 
     public void SetMode(Mode mode)
@@ -84,7 +107,13 @@ public partial class BaseMapView : Node3D
 
     public override void _Process(double delta)
     {
-        if (_station is null || _station.DisplaySerial == _serial) return;
+        if (_station is null) return;
+        if (_station.LastFrame is PlacedFrame f)
+        {
+            _ghost.Visible = true;
+            _ghost.Transform = new Transform3D(SimConvert.ToGodot(Mat3.FromQuat(f.Attitude)), SimConvert.ToGodot(f.Position));
+        }
+        if (_station.DisplaySerial == _serial) return;
         _serial = _station.DisplaySerial;
         float floor = (float)(_station.Map.FloorZ ?? 0);
         UpdatePoints(floor);

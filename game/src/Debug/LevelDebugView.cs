@@ -63,6 +63,7 @@ public partial class LevelDebugView : Node3D
             case Key.G:
                 _showTruth = !_showTruth;
                 ApplyTruthVisibility();
+                ApplyCameraMode();
                 UpdateHelp();
                 break;
             case Key.F:
@@ -116,11 +117,12 @@ public partial class LevelDebugView : Node3D
     {
         foreach (Node3D n in _truth) n.Visible = _showTruth;
         foreach (Node3D n in _ceiling) n.Visible = _showTruth && _showCeiling;
+        if (_hopper != null) _hopper.TruthShown = _showTruth;
     }
 
     private void ApplyCameraMode()
     {
-        _camera.Follow = _follow ? _hopper?.Body : null;
+        _camera.Follow = !_follow ? null : _showTruth ? _hopper?.Body : _hopper?.MapRobot ?? _hopper?.Body;
         foreach (Node3D m in _markers) m.Visible = !_follow;
         if (_hopper != null) _hopper.Controlled = _follow;
         if (_follow)
@@ -141,7 +143,7 @@ public partial class LevelDebugView : Node3D
         if (_help == null) return;
         _help.Text = $"Bunker seed {Seed}   (truth debug view)\n" +
                      "R / Shift+R: next / previous seed    C: ceiling " + (_showCeiling ? "on" : "off") +
-                     "    G: true level " + (_showTruth ? "shown" : "hidden") +
+                     "    G: true level and robot " + (_showTruth ? "shown" : "hidden (operator view)") +
                      "    F: camera " + (_follow ? "follows robot" : "free") + "    H: hide help\n" +
                      "Left drag: orbit    Wheel: zoom" + (_follow ? "" : "    WASD: move    Q/E: down/up") + "\n" +
                      (_follow

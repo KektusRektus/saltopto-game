@@ -62,6 +62,22 @@ public partial class HopperDebugView : Node3D
     /// <summary>The node that follows the robot's body (for the camera).</summary>
     public Node3D Body => _body;
 
+    /// <summary>The robot where the base station believes it is (same frame as the map).</summary>
+    public Node3D? MapRobot => _mapView?.Robot;
+
+    /// <summary>Whether the true robot is drawn (false: only what the base station knows).</summary>
+    public bool TruthShown
+    {
+        get => _truthShown;
+        set
+        {
+            _truthShown = value;
+            if (_body is null) return;
+            _body.Visible = _leg.Visible = _foot.Visible = value;
+        }
+    }
+    private bool _truthShown = true;
+
     public HopperDebugView(BunkerLevel level, Camera3D camera)
     {
         _level = level;
@@ -80,7 +96,7 @@ public partial class HopperDebugView : Node3D
         AddChild(_mapView);
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--demo-map") >= 0) _mapView.SetMode(BaseMapView.Mode.Both);
         var ui = new CanvasLayer();
-        _hud = new Label { AnchorTop = 1, AnchorBottom = 1, OffsetTop = -84, OffsetLeft = 12 };
+        _hud = new Label { AnchorTop = 1, AnchorBottom = 1, OffsetTop = -106, OffsetLeft = 12 };
         _hud.AddThemeColorOverride("font_color", Colors.White);
         _hud.AddThemeColorOverride("font_outline_color", Colors.Black);
         _hud.AddThemeConstantOverride("outline_size", 4);
@@ -141,9 +157,21 @@ public partial class HopperDebugView : Node3D
     {
         Vec3 from = SimConvert.ToSim(_camera.ProjectRayOrigin(mouse));
         Vec3 dir = SimConvert.ToSim(_camera.ProjectRayNormal(mouse)).Normalized();
-        if (_world.Terrain.RayAll(from, dir, 60, null) is not { } hit) return;
-        Vec3 p = from + dir * hit.T;
-        _hopper.Assist.GoTo(new Vec2(p.X, p.Y), _world.Time);
+        // On the base station's map first: the robot's estimate lives in the map's frame, so a target picked on the
+        // map is where the operator meant. The true level only when the map has nothing along the ray.
+        Vec3? p = PickOnMap(from, dir);
+        if (p is null && _truthShown && _world.Terrain.RayAll(from, dir, 60, null) is { } hit) p = from + dir * hit.T;
+        if (p is Vec3 q) _hopper.Assist.GoTo(new Vec2(q.X, q.Y), _world.Time);
+    }
+
+    /// <summary>First occupied map cell along the ray (marching 2 cm steps, read-only queries).</summary>
+    private Vec3? PickOnMap(Vec3 from, Vec3 dir)
+    {
+        Mapper map = _station.Map;
+        if (map.Count == 0) return null;
+        for (double t = 0.05; t < 30; t += 0.02)
+            if (map.Nearest(from + dir * t, 0.04, out Vec3 at) >= 0) return at;
+        return null;
     }
 
     public override void _PhysicsProcess(double delta)
@@ -342,7 +370,8 @@ public partial class HopperDebugView : Node3D
         return $"radio {l.Rssi,4:F0} dBm  loss {l.PacketErrorRate * 100,3:F0} %  queue {l.Queued,3}  {l.Throughput,3:F0} kbit/s  " +
                $"latency {l.Latency * 1000,3:F0} ms   base: {b.Map.Count} cells, matched {m.Accepted}/{m.Runs}, loops {m.Loops}, " +
                $"correction ({c.Translation.X:F2}, {c.Translation.Y:F2}, {c.Translation.Z:F2}) m {Mathf.RadToDeg(c.Theta):F1} deg, " +
-               $"applied {_hopper.CorrectionsApplied}x";
+               $"applied {_hopper.CorrectionsApplied}x\n" +
+               (b.LastFrame is PlacedFrame f ? $"debug: base station's robot pose vs truth {(f.Position - _hopper.Position).Length * 100:F0} cm" : "");
     }
 
     private void UpdateCloud()
@@ -369,7 +398,8 @@ public partial class HopperDebugView : Node3D
         GoToAssist a = _hopper.Assist;
         _targetMarker.Visible = a.Target is not null && a.State != GoToState.Idle;
         if (a.Target is not { } t) return;
-        _targetMarker.Position = SimConvert.ToGodot(t, _world.Terrain.Height(t.X, t.Y) + 0.01);
+        double floor = !_truthShown && _station.Map.FloorZ is double fz ? fz : _world.Terrain.Height(t.X, t.Y);
+        _targetMarker.Position = SimConvert.ToGodot(t, floor + 0.01);
         _targetMaterial.AlbedoColor = a.State switch
         {
             GoToState.Going => Colors.Cyan,
