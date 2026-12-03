@@ -119,8 +119,10 @@ public sealed record HopperParams
     public double PowerEsp { get; init; } = 0.45;
     public double PowerFpv { get; init; } = 1.5;
     public bool FpvOn { get; init; } = true;
-    /// <summary>dToF average power [W]: tofPower() of the default VL53L5CX setup until the sensor is ported.</summary>
-    public double PowerTof { get; init; } = 0.012 + 0.3 * (0.02 / (1.0 / 15)) + 0.02;
+    /// <summary>The dToF sensor on this robot.</summary>
+    public Sensors.TofParams Tof { get; init; } = new();
+    /// <summary>dToF average power [W]. Reference: <c>tofPower(P)</c>.</summary>
+    public double PowerTof => Sensors.TofOptics.Power(Tof);
     /// <summary>ESP32-CAM idle power [W] until the camera is ported.</summary>
     public double PowerCameraIdle { get; init; } = 0.08;
 

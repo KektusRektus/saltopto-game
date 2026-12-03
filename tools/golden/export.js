@@ -93,3 +93,31 @@ for (const seed of [1, 7, 42]) { const ter = new S.Terrain(seed, 24, 0.05, 'bunk
   }
   save('robot_bunker7_rng4242', { rngSeed: 4242, terrainSeed: 7, dt, scenario, params: P, events: r.events, rec: JSON.parse(JSON.stringify(rec)) });
 }
+
+// 8. The dToF sensor on its own: frames from scripted poses (still, tilted, spinning and moving for motion blur) on
+//    bunker 7, with the sensor's OWN rng (5150) used in this order, as in the port. Default VL53L5CX setup, plus a
+//    VL53L8CX in continuous mode and a short ambient range. Float32 arrays are written as numbers.
+{ const ter = new S.Terrain(7, 24, 0.05, 'bunker'), rng = S.mulberry32(5150);
+  const [sx, sy] = ter.spawn, z0 = ter.height(sx, sy) + 0.12;
+  const pose = (dx, dy, dz, yaw, pitch, roll) => S.qmul(S.qmul(S.qaxis([0, 0, 1], yaw), S.qaxis([0, 1, 0], pitch)), S.qaxis([1, 0, 0], roll));
+  const cases = [
+    { name: 'still_north', p: [sx, sy, z0], q: pose(0, 0, 0, Math.PI / 2, 0, 0), v: [0, 0, 0], w: [0, 0, 0], params: {} },
+    { name: 'still_east_tilted', p: [sx + 0.3, sy + 0.2, z0], q: pose(0, 0, 0, 0.3, 0.12, -0.08), v: [0, 0, 0], w: [0, 0, 0], params: {} },
+    { name: 'apex_looking_down', p: [sx, sy + 0.5, z0 + 0.8], q: pose(0, 0, 0, 2.2, 0.35, 0), v: [0.1, 0.2, 0.05], w: [0, 0, 0], params: {} },
+    { name: 'spinning_moving', p: [sx - 0.2, sy + 0.3, z0 + 0.3], q: pose(0, 0, 0, -1.0, 0.05, 0.03), v: [0.6, -0.3, 1.2], w: [0.2, -0.1, 6.0], params: {} },
+    { name: 'l8_continuous', p: [sx, sy, z0], q: pose(0, 0, 0, Math.PI, 0, 0), v: [0, 0, 0], w: [0, 0, 2.0], params: { tofModel: 'L8', tofMode: 'cont' } },
+    { name: 'short_ambient', p: [sx, sy, z0], q: pose(0, 0, 0, -Math.PI / 2, 0, 0), v: [0, 0, 0], w: [0, 0, 0], params: { tofAmbientRange: 1.5 } },
+  ];
+  const frames = [];
+  for (const c of cases) {
+    const P = S.defaultParams(); P.env = 'bunker'; Object.assign(P, c.params);
+    const robot = { P, ter, p: c.p, q: c.q, v: c.v, w: c.w, est: { p: c.p, q: c.q, gyro: c.w }, resetCount: 0, corrA: null };
+    const tof = new S.ToF(robot, rng);
+    const f = tof.capture({ t: 0, thingSeen() {} });
+    const arr = (a) => Array.from(a);
+    frames.push({ name: c.name, p: c.p, q: c.q, v: c.v, w: c.w, params: c.params, opt: S.tofOpt(P), power: S.tofPower(P),
+      origin: f.origin, ranges: arr(f.ranges), valid: arr(f.valid), hits: arr(f.hits), mats: arr(f.mats), dropDark: f.dropDark,
+      nT: arr(f.nT), tD: arr(f.tD), tSig: arr(f.tSig), tSnr: arr(f.tSnr), tRefl: arr(f.tRefl), tVeg: arr(f.tVeg), nValid: f.nValid, min: f.min, max: f.max });
+  }
+  save('tof_bunker7_rng5150', { rngSeed: 5150, terrainSeed: 7, frames, rngAfter: rng() });
+}
