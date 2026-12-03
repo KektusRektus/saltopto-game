@@ -9,7 +9,7 @@ Each milestone ends with: tests green, a short demo Patrik can run, a commit tag
 | M2 | **Terrain + bunker generator** | Port of `Terrain` and `genBunker`; `level_bunker_*` golden tests exact; Godot draws the level (debug view). |
 | M3 | **Hopper physics** | `Robot` body, `HopperLeg`, `PropRing`, battery; `hop_*` golden tests; benchmark ≥ 20 kHz with margin. Godot shows the robot hopping under keyboard control (debug "truth" camera). |
 | M4 | **Sensors + firmware** | `Imu`, `ToF8x8` (golden `tof_bunker_seed7`), Mahony estimator, hop controller, assists (lean, point-and-click). |
-| M5 | **Link + base station map** | Radio model, packets, `Saltopto.Base` mapper and scan matcher; terminal shows the live point cloud from packets only. |
+| M5 | **Link + base station map** ✓ | Radio model, packets, `Saltopto.Base` mapper and scan matcher; terminal shows the live point cloud from packets only. Done 2026-12-03 (tag `m5`): radio with relays, fading and store-and-forward; dToF packets; Mapper (carving, triangulation, refinement, fine mode), Matcher (ICP, floor height, loop closure), BaseStation with correction downlink; debug view draws the map from packets (B). |
 | M6 | **Camera, laser, terminal UI** | `Esp32Cam` stills with PS1 look, laser sweep, photo strip, telemetry panels, hop preview. |
 | M7 | **Horror + objective** | The Thing, strobe payload, objective, battery/link/destruction failure states, after-mission review. |
 | M8 | **Operator intro + VS1 build** | First-person intro (throw, walk, sit, screen goes fullscreen), sound pass, Windows build for friends, playtest notes. |

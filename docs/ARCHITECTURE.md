@@ -40,6 +40,17 @@ Saltopto.Numerics          pure math used by all three above (vectors, quaternio
 - Terrain queries go through one interface (`ray`, `solidAt`, `topAt`, materials). Godot's physics is **not**
   used for the simulation; Godot only draws. (Possible later: an `ITerrain` backed by Godot/Jolt colliders.)
 
+## Link and base station (M5)
+- `RadioLink` (in `Saltopto.Sim`, fitted with `World.FitRadio`) carries packets one at a time; `Delivered` hands
+  each received packet to whoever listens, `CorrectionSource` asks for the correction to send back down.
+  `World` knows nothing about `Saltopto.Base`: the game (or a test) wires `link.Delivered = station.Receive` and
+  `link.CorrectionSource = () => station.Correction`.
+- `BaseStation` (in `Saltopto.Base`): received dToF frame → corrected with the current scan-matching transform →
+  batch of 6 → registered to the map (`Matcher`) → per-frame floor height → loop closure check (rebuilds the map)
+  or insert into `Mapper` → keyframes. Features are switches in `BaseStationParams` (tech tree).
+- Anything drawn from the map comes from snapshots the base station prepares at batch times, never from the
+  renderer calling the map's filters (they keep caches that scan matching reads; see DECISIONS.md).
+
 ## Determinism and RNG
 - `Rng` = mulberry32, identical to the reference (golden test `rng_mulberry32_12345`).
 - One stream per subsystem, derived from the level seed and a fixed subsystem id. Adding a new consumer must
@@ -48,7 +59,7 @@ Saltopto.Numerics          pure math used by all three above (vectors, quaternio
 
 ## Testing
 - **Golden tests**: `tools/golden/export.js` runs the JS reference and writes JSON (hop trajectories, a ToF
-  frame, level generation). C# tests compare. Tolerances: RNG exact; level generation exact; ToF frame within
+  frame, level generation, radio link, base station map and scan matching). C# tests compare. Tolerances: RNG exact; level generation exact; ToF frame within
   1e-9 m; hop trajectories within 1e-6 m for the first 0.5 s (chaos makes later divergence expected — then
   compare statistics: mean apex height, mean hop length, energy ±1 %).
 - **Property tests**: energy conservation without damping, no NaNs, quaternion norms, frame-rate independence.
