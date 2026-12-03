@@ -112,21 +112,26 @@ public class HopperGoldenTests
         var portHops = RealHopEvents(r.PortEvents.Select(e => (e.Name, e.Value)).ToList()).Select(i => r.PortEvents[i]).ToList();
         Assert.Equal(refHops.Select(e => e.Name), portHops.Select(e => e.Name));
         Assert.True(refHops.Count(e => e.Name == "touchdown") >= 3, "the scenario must contain real hops");
+        // Collect every mismatch so one CI run shows the whole picture.
+        var bad = new List<string>();
+        void Check(bool ok, string what) { if (!ok) bad.Add(what); }
         for (int i = 0; i < refHops.Count; i++)
         {
             RefEvent a = refHops[i];
             RobotEvent b = portHops[i];
-            if (a.Name is "release" or "liftoff") Assert.True(Math.Abs(a.T - b.T) < 1e-3, $"{a.Name} at {a.T} vs {b.T}");
+            if (a.Name is "release" or "liftoff") Check(Math.Abs(a.T - b.T) < 1e-3, $"{a.Name} at {a.T} vs {b.T}");
             if (a.Name == "touchdown")
             {
-                Assert.True(a.Apex > 0.05, $"real hop with an apex of only {a.Apex} m at {a.T}");
-                Assert.True(Math.Abs(a.Apex - b.Value) < 0.01 * a.Apex, $"apex {a.Apex} vs {b.Value}");
-                Assert.True(Math.Abs(a.Hop - b.Value2) < 0.01 * Math.Max(a.Hop, 0.01), $"hop length {a.Hop} vs {b.Value2}");
+                Check(a.Apex > 0.05, $"real hop with an apex of only {a.Apex} m at {a.T}");
+                Check(Math.Abs(a.Apex - b.Value) < 0.01 * a.Apex, $"touchdown {a.T:F3}: apex {a.Apex} vs {b.Value}");
+                Check(Math.Abs(a.Hop - b.Value2) < 0.01 * Math.Max(a.Hop, 0.01), $"touchdown {a.T:F3}: hop length {a.Hop} vs {b.Value2}");
             }
         }
         Sample end = r.Ref[^1], endPort = r.Port[^1];
-        Assert.True(Math.Abs((1 - end.Soc) - (1 - endPort.Soc)) < 0.01 * (1 - end.Soc), $"energy used {1 - end.Soc} vs {1 - endPort.Soc}");
-        Assert.True((end.P - endPort.P).Length < 0.01, $"end position {end.P} vs {endPort.P}");
+        Check(Math.Abs((1 - end.Soc) - (1 - endPort.Soc)) < 0.01 * (1 - end.Soc), $"energy used {1 - end.Soc} vs {1 - endPort.Soc}");
+        Check((end.P - endPort.P).Length < 0.01, $"end position {end.P} vs {endPort.P}");
+        Assert.True(bad.Count == 0, string.Join("
+", bad));
     }
 
     /// <summary>Indices of the events that belong to real hops: every event other than lift-off and touchdown, a
