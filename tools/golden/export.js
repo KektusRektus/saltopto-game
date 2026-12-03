@@ -145,3 +145,58 @@ for (const seed of [1, 7, 42]) { const ter = new S.Terrain(seed, 24, 0.05, 'bunk
   save('link_bunker7_rng777', { rngSeed: 777, terrainSeed: 7, base: sim.base, baseHeight: P.baseHeight, delivered, channel, pairs,
     end: { tx: link.tx, rx: link.rx, lost: link.lost, retries: link.retries, bytesRx: link.bytesRx, queue: link.queue.length, txTime: link.txTime } });
 }
+
+// 10. Base station map. Frames as the base station receives them (pose = the robot's drifting estimate), made by the
+//     dToF on its own rng (909) along a scripted path: two laps around the start room of bunker 7 with hops, turns
+//     and a scan spin. The estimate drifts (yaw 0.6 deg per metre, 2 % in x, a slow wobble in z). Saved: the frames
+//     (also used by section 11), and the Mapper after the first 150 of them at 5 cm and at 2 cm cells.
+const mapFrames = (() => {
+  const ter = new S.Terrain(7, 24, 0.05, 'bunker'), P = S.defaultParams(); P.env = 'bunker';
+  const rm = ter.startRoom, hx = rm.w / 2 - 0.8, hy = rm.h / 2 - 0.8, per = 4 * (hx + hy), speed = 0.55, rng = S.mulberry32(909);
+  const at = (s) => { // point on the rectangle at arc length s, and the heading there
+    s = ((s % per) + per) % per;
+    const legs = [[rm.cx - hx, rm.cy - hy, 1, 0, 2 * hx], [rm.cx + hx, rm.cy - hy, 0, 1, 2 * hy], [rm.cx + hx, rm.cy + hy, -1, 0, 2 * hx], [rm.cx - hx, rm.cy + hy, 0, -1, 2 * hy]];
+    for (const [x, y, dx, dy, L] of legs) { if (s <= L) return { x: x + dx * s, y: y + dy * s, yaw: Math.atan2(dy, dx) }; s -= L; }
+    return { x: legs[0][0], y: legs[0][1], yaw: 0 };
+  };
+  const frames = [], T = 2 * per / speed + 3;
+  let dist = 0, prev = null;
+  for (let k = 1; k * (1 / 15) <= T; k++) {
+    const t = k / 15, s = Math.max(0, t - 1.5) * speed, a = at(s);
+    const hop = 0.35 * Math.abs(Math.sin(Math.PI * t / 0.9));          // ~0.9 s hops
+    const spin = t > 10 && t < 13 ? (t - 10) * 2 * Math.PI / 3 : t >= 13 ? 2 * Math.PI : 0; // one scan turn
+    const yaw = a.yaw + spin, z = ter.height(a.x, a.y) + 0.12 + hop;
+    const p = [a.x, a.y, z], q = S.qmul(S.qaxis([0, 0, 1], yaw), S.qaxis([0, 1, 0], 0.06 * Math.sin(t * 7)));
+    if (prev) dist += Math.hypot(p[0] - prev[0], p[1] - prev[1]); prev = p;
+    const wz = t > 10 && t < 13 ? 2 * Math.PI / 3 : 0, v = [0, 0, 0];
+    const robot = { P, ter, p, q, v, w: [0, 0, wz], est: { p, q, gyro: [0, 0, wz] }, resetCount: 1, corrA: null };
+    const f = new S.ToF(robot, rng).capture({ t, thingSeen() {} });
+    // the estimate: drifts with the distance travelled
+    const dyaw = 0.6 * S.DEG * dist, ex = 0.02 * dist, ez = 0.02 * Math.sin(t / 3);
+    const c = Math.cos(dyaw), sn = Math.sin(dyaw), x0 = rm.cx, y0 = rm.cy;
+    const pHat = [x0 + c * (p[0] - x0) - sn * (p[1] - y0) + ex, y0 + sn * (p[0] - x0) + c * (p[1] - y0), p[2] + ez];
+    const qHat = S.qmul(S.qaxis([0, 0, 1], dyaw), q);
+    frames.push({ t, seq: k, N: f.N, fov: f.fov, dep: f.dep, pos: f.pos, ranges: Array.from(f.ranges), valid: Array.from(f.valid), MT: f.MT,
+      nT: Array.from(f.nT), tD: Array.from(f.tD), tSig: Array.from(f.tSig), tSnr: Array.from(f.tSnr), tRefl: Array.from(f.tRefl),
+      pHat, qHat, rate: Math.abs(wz), rc: 1, corrA: null });
+  }
+  return frames;
+})();
+{ const ter = new S.Terrain(7, 24, 0.05, 'bunker');
+  const dump = (m) => {
+    const n = m.n, sl = [];
+    for (let s = 0; s < n; s++) {
+      const nb = (m.normalAt(s), m.nrmCache.get(s));
+      sl.push([m.vid[s], m.L[s], m.S[s * 3], m.S[s * 3 + 1], m.S[s * 3 + 2], m.W[s], m.cnt[s], m.miss[s], m.foot[s], m.xsig[s], m.snr[s], m.refl[s], m.multi[s], m.lf[s],
+        m.show(s) ? 1 : 0, m.classify(s), nb ? nb.nb : -1, m.conf(s)]);
+    }
+    let mesh = 0; for (const ch of m.chunkTris.keys()) mesh += m.meshChunk(ch).idx.length / 3;
+    const pc = m.pointCloud();
+    return { n, res: m.res, fine: m.fine, tris: m.tris.size, nRaw: m.nRaw, hits: m.hits, version: m.version, floorZ: m.floorZ,
+      dark: [...m.dark.entries()].sort(), slots: sl, mesh, cloud: pc.count, cloudFirst: Array.from(pc.arr.slice(0, 300)) };
+  };
+  const out = {};
+  for (const res of [0.05, 0.02]) { const m = new S.Mapper(ter, res, true); for (const f of mapFrames.slice(0, 150)) m.insert(f); out['r' + Math.round(res * 100)] = dump(m); }
+  save('map_bunker7_frames', { terrainSeed: 7, frames: mapFrames });
+  save('map_bunker7_mapper', Object.assign({ terrainSeed: 7, frames: 150 }, out));
+}
