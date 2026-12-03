@@ -103,4 +103,25 @@ public class BaseStationPropertyTests
         Assert.True(m.DarkCount(new Vec3(0.6, 0, 0)) >= 3);
         Assert.Equal(0, m.DarkCount(new Vec3(-1, 0, 0)));
     }
+
+    [Fact]
+    public void Display_snapshots_are_prepared_by_the_base_station_and_runs_repeat_exactly()
+    {
+        BaseStation Run()
+        {
+            var bs = new BaseStation(new BaseStationParams { DisplayEveryBatches = 2 }, MapBounds.Bunker);
+            foreach (MapFrame f in MapFrames.All) bs.Receive(f.Packet, f.Packet.Time);
+            return bs;
+        }
+        BaseStation a = Run(), b = Run();
+        Assert.Equal(a.Correction, b.Correction);
+        Assert.Equal(a.Map.Count, b.Map.Count);
+        Assert.True(a.DisplaySerial > 10);
+        Assert.NotNull(a.DisplayPoints);
+        Assert.True(a.DisplayPoints!.Count > 500);
+        var chunks = a.TakeChunkUpdates(out bool clear);
+        Assert.True(clear, "a loop closure replaced the map");
+        Assert.NotEmpty(chunks);
+        Assert.Empty(a.TakeChunkUpdates(out _));
+    }
 }

@@ -48,6 +48,38 @@ public sealed class BaseStation
     /// <summary>Raised after the map was rebuilt by a loop closure.</summary>
     public event Action? MapRebuilt;
 
+    /// <summary>The latest display point cloud (see <see cref="BaseStationParams.DisplayEveryBatches"/>).</summary>
+    public PointCloud? DisplayPoints { get; private set; }
+    /// <summary>Increments with every display snapshot.</summary>
+    public int DisplaySerial { get; private set; }
+    private readonly SortedDictionary<int, ChunkMesh> _chunkUpdates = new();
+    private bool _clearChunks;
+    private int _batchesSinceDisplay;
+
+    /// <summary>Chunk meshes prepared since the last call (sorted by chunk); <paramref name="clearAll"/>: the map was
+    /// replaced, drop every chunk drawn so far first.</summary>
+    public List<(int Chunk, ChunkMesh Mesh)> TakeChunkUpdates(out bool clearAll)
+    {
+        clearAll = _clearChunks;
+        _clearChunks = false;
+        var list = new List<(int, ChunkMesh)>(_chunkUpdates.Count);
+        foreach (var kv in _chunkUpdates) list.Add((kv.Key, kv.Value));
+        _chunkUpdates.Clear();
+        return list;
+    }
+
+    private void BatchDone(bool rebuilt)
+    {
+        if (rebuilt) { _clearChunks = true; _chunkUpdates.Clear(); _batchesSinceDisplay = int.MaxValue - 1; }
+        if (_p.DisplayEveryBatches <= 0 || ++_batchesSinceDisplay < _p.DisplayEveryBatches) return;
+        _batchesSinceDisplay = 0;
+        DisplayPoints = Map.BuildPointCloud();
+        int[] dirty = rebuilt ? System.Linq.Enumerable.ToArray(Map.Chunks) : Map.TakeDirtyChunks();
+        if (rebuilt) Map.TakeDirtyChunks();
+        foreach (int c in dirty) _chunkUpdates[c] = Map.MeshChunk(c);
+        DisplaySerial++;
+    }
+
     private Mapper NewMap() => new(Bounds, _p.MapResolution, _p.ConeCarving);
 
     private void NewNav() => NavMap = _p.MapResolution < 0.029 ? new Mapper(Bounds, 0.05, _p.ConeCarving) : null;
@@ -65,6 +97,7 @@ public sealed class BaseStation
         NewNav();
         Matcher.Reset();
         MapGeneration++;
+        _clearChunks = true; _chunkUpdates.Clear(); DisplayPoints = null; DisplaySerial++;
     }
 
     /// <summary>A packet arrived over the radio at <paramref name="time"/>.</summary>
@@ -82,6 +115,7 @@ public sealed class BaseStation
             var placed = new PlacedFrame(frame, frame.EstimatedPosition, frame.EstimatedAttitude);
             MapInsert(placed);
             LastFrame = placed; LastReceiveTime = time;
+            if (FramesReceived % _p.Batch == 0) BatchDone(false);
             return;
         }
         if (frame.ResetCount != m.ResetCount)
@@ -112,9 +146,11 @@ public sealed class BaseStation
                     NavMap.Insert(g.Packet, g.Position, g.Attitude);
                 }
             MapRebuilt?.Invoke();
+            BatchDone(true);
             return;
         }
         foreach (PlacedFrame x in fix) MapInsert(x);
         m.Record(rawB, fix);
+        BatchDone(false);
     }
 }

@@ -32,6 +32,12 @@ public sealed record BaseStationParams
     public double LoopMinTranslation { get; init; } = 0.12;
     public double LoopMinRotation { get; init; } = 2.5 * MathUtil.Deg;
 
+    /// <summary>Prepare a display snapshot of the map every this many batches (0: never). The display filters cache
+    /// plane fits that scan matching also reads, so the snapshot is taken here, at moments fixed by the packets, and
+    /// never by the renderer at frame-rate times: that keeps a run deterministic. Off for the golden tests (the
+    /// reference draws at its own times).</summary>
+    public int DisplayEveryBatches { get; init; }
+
     /// <summary>Send the correction back to the robot (the radio does the sending, every 0.5 s if it changed).</summary>
     public bool Uplink { get; init; } = true;
 }

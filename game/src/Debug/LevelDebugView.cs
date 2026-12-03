@@ -9,7 +9,8 @@ namespace Saltopto.Game.Debug;
 /// Debug "truth" view of a generated bunker: heightfield coloured by material, primitives as plain shapes,
 /// spawn (green) and way in (red). Not what the player sees; the player only gets sensor data.
 /// A hopper (<see cref="HopperDebugView"/>) is placed at the spawn.
-/// Keys: R / Shift+R next / previous seed, C toggle ceiling, F follow the robot / free camera, H toggle this help.
+/// Keys: R / Shift+R next / previous seed, C toggle ceiling, G hide the true level (see only the base station's map),
+/// F follow the robot / free camera, H toggle this help.
 /// </summary>
 public partial class LevelDebugView : Node3D
 {
@@ -18,6 +19,9 @@ public partial class LevelDebugView : Node3D
     private Node3D? _levelRoot;
     private readonly List<Node3D> _ceiling = new();
     private bool _showCeiling;
+    /// <summary>The true geometry (heightfield and prims other than the ceiling).</summary>
+    private readonly List<Node3D> _truth = new();
+    private bool _showTruth = true;
     private Label? _help;
     private OrbitCamera _camera = null!;
     private HopperDebugView? _hopper;
@@ -36,6 +40,7 @@ public partial class LevelDebugView : Node3D
         _help.AddThemeColorOverride("font_color", Colors.White);
         _help.AddThemeColorOverride("font_outline_color", Colors.Black);
         _help.AddThemeConstantOverride("outline_size", 4);
+        _showTruth = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--demo-map") < 0;
         ui.AddChild(_help);
         AddChild(ui);
         Rebuild();
@@ -52,7 +57,12 @@ public partial class LevelDebugView : Node3D
                 break;
             case Key.C:
                 _showCeiling = !_showCeiling;
-                foreach (Node3D n in _ceiling) n.Visible = _showCeiling;
+                ApplyTruthVisibility();
+                UpdateHelp();
+                break;
+            case Key.G:
+                _showTruth = !_showTruth;
+                ApplyTruthVisibility();
                 UpdateHelp();
                 break;
             case Key.F:
@@ -70,6 +80,7 @@ public partial class LevelDebugView : Node3D
     {
         _levelRoot?.QueueFree();
         _ceiling.Clear();
+        _truth.Clear();
         _markers.Clear();
         _levelRoot = new Node3D { Name = "Level" };
         AddChild(_levelRoot);
@@ -78,27 +89,33 @@ public partial class LevelDebugView : Node3D
         BunkerLevel level = BunkerGenerator.Generate(Seed);
         ulong t1 = Time.GetTicksUsec();
 
-        _levelRoot.AddChild(BuildHeightfield(level.Terrain));
+        MeshInstance3D field = BuildHeightfield(level.Terrain);
+        _levelRoot.AddChild(field);
+        _truth.Add(field);
         foreach (Prim p in level.Terrain.Prims)
         {
             MeshInstance3D? mi = BuildPrim(p);
             if (mi == null) continue;
             _levelRoot.AddChild(mi);
-            if (p.Kind == "ceiling")
-            {
-                mi.Visible = _showCeiling;
-                _ceiling.Add(mi);
-            }
+            if (p.Kind == "ceiling") _ceiling.Add(mi);
+            else _truth.Add(mi);
         }
         AddMarker(level.Terrain, level.Spawn, new Color(0.2f, 1f, 0.3f), "spawn");
         AddMarker(level.Terrain, level.Base, new Color(1f, 0.25f, 0.2f), "way in");
         _hopper = new HopperDebugView(level, _camera);
         _levelRoot.AddChild(_hopper);
+        ApplyTruthVisibility();
         ApplyCameraMode();
 
         GD.Print($"Bunker seed {Seed}: {level.Terrain.Prims.Count} prims, {level.Rooms.Count} rooms, " +
                  $"{level.Puddles.Count} puddles, generated in {(t1 - t0) / 1000.0:F1} ms");
         UpdateHelp();
+    }
+
+    private void ApplyTruthVisibility()
+    {
+        foreach (Node3D n in _truth) n.Visible = _showTruth;
+        foreach (Node3D n in _ceiling) n.Visible = _showTruth && _showCeiling;
     }
 
     private void ApplyCameraMode()
@@ -108,8 +125,9 @@ public partial class LevelDebugView : Node3D
         if (_hopper != null) _hopper.Controlled = _follow;
         if (_follow)
         {
-            _camera.Distance = 0.7f;
-            _camera.PitchDeg = -25f;
+            bool demoMap = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--demo-map") >= 0;
+            _camera.Distance = demoMap ? 3.5f : 0.7f;
+            _camera.PitchDeg = demoMap ? -55f : -25f;
         }
         else
         {
@@ -123,11 +141,13 @@ public partial class LevelDebugView : Node3D
         if (_help == null) return;
         _help.Text = $"Bunker seed {Seed}   (truth debug view)\n" +
                      "R / Shift+R: next / previous seed    C: ceiling " + (_showCeiling ? "on" : "off") +
+                     "    G: true level " + (_showTruth ? "shown" : "hidden") +
                      "    F: camera " + (_follow ? "follows robot" : "free") + "    H: hide help\n" +
                      "Left drag: orbit    Wheel: zoom" + (_follow ? "" : "    WASD: move    Q/E: down/up") + "\n" +
                      (_follow
                          ? "Robot: WASD/arrows hop (relative to camera)   Space: hop in place   Q/E: turn   Shift: gentle   T: reset   P: pause   M: slow motion\n" +
-                           "Right click on the floor: hop there (any movement key takes over)   V: dToF points (placed with the robot's own estimate)"
+                           "Right click on the floor: hop there (any movement key takes over)   V: dToF points (placed with the robot's own estimate)\n" +
+                           "B: base station map (points / surface / both / off): built only from radio packets, drift corrected by scan matching"
                          : "Robot keys work only while the camera follows it (F)");
     }
 

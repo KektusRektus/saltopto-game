@@ -1,9 +1,13 @@
 using Godot;
 using System.Collections.Generic;
+using Saltopto.Base;
+using Saltopto.Base.Mapping;
 using Saltopto.Sim;
 using Saltopto.Sim.Firmware;
 using Saltopto.Sim.Levels;
 using Saltopto.Sim.Numerics;
+using Saltopto.Sim.Protocol;
+using Saltopto.Sim.Radio;
 using Saltopto.Sim.Robots;
 using Saltopto.Sim.Sensors;
 
@@ -12,14 +16,17 @@ namespace Saltopto.Game.Debug;
 /// <summary>
 /// Debug "truth" view of one hopper driven by the simulation: body, props (glow = thrust), leg and foot (green on the
 /// ground), heading marker, the dToF points of the last seconds (placed with the robot's own pose estimate, coloured by
-/// range), and a telemetry line. Keyboard: WASD / arrows hop relative to the camera, Space hop in place, Q / E turn,
-/// Shift gentle, T reset, P pause, M slow motion, V dToF points. Right click on the floor: hop there (on-board assist).
-/// Not what the player sees.
+/// range), and a telemetry line. The robot's radio carries the frames to a base station whose map (built from packets
+/// only, see <see cref="BaseMapView"/>) is drawn too, and whose pose correction goes back to the robot.
+/// Keyboard: WASD / arrows hop relative to the camera, Space hop in place, Q / E turn, Shift gentle, T reset, P pause,
+/// M slow motion, V dToF points, B base station map (points / surface / both / off). Right click on the floor: hop
+/// there (on-board assist). Not what the player sees.
 /// </summary>
 public partial class HopperDebugView : Node3D
 {
     private const int RngSeed = 4242;
     private const int TofRngSeed = 5150;
+    private const int LinkRngSeed = 777;
     /// <summary>Frames of dToF points kept on screen (15 Hz: 3 s).</summary>
     private const int CloudFrames = 45;
     private const int MaxStepsPerFrame = 4000;
@@ -28,7 +35,12 @@ public partial class HopperDebugView : Node3D
     private readonly Camera3D _camera;
     private World _world = null!;
     private Hopper _hopper = null!;
+    private RadioLink _link = null!;
+    private BaseStation _station = null!;
+    private BaseMapView? _mapView;
     private double _accumulator;
+    private int _tourLeg;
+    private double _tourNext;
     private bool _paused;
     private bool _slow;
 
@@ -64,8 +76,11 @@ public partial class HopperDebugView : Node3D
     {
         ResetRobot();
         BuildVisuals();
+        _mapView = new BaseMapView(_station);
+        AddChild(_mapView);
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--demo-map") >= 0) _mapView.SetMode(BaseMapView.Mode.Both);
         var ui = new CanvasLayer();
-        _hud = new Label { AnchorTop = 1, AnchorBottom = 1, OffsetTop = -62, OffsetLeft = 12 };
+        _hud = new Label { AnchorTop = 1, AnchorBottom = 1, OffsetTop = -84, OffsetLeft = 12 };
         _hud.AddThemeColorOverride("font_color", Colors.White);
         _hud.AddThemeColorOverride("font_outline_color", Colors.Black);
         _hud.AddThemeConstantOverride("outline_size", 4);
@@ -84,6 +99,15 @@ public partial class HopperDebugView : Node3D
             while (_frames.Count > CloudFrames) _frames.Dequeue();
             _cloudDirty = true;
         };
+        // radio to the way in, where the operator's base station sits; the base maps from packets only and its
+        // correction goes back over the same radio
+        _link = _world.FitRadio(_hopper, new LinkParams(), new Rng(LinkRngSeed), _level.Base);
+        _station = new BaseStation(new BaseStationParams { DisplayEveryBatches = 1 }, MapBounds.Bunker);
+        _link.Delivered = _station.Receive;
+        _link.CorrectionSource = () => _station.Correction;
+        _mapView?.Attach(_station);
+        _tourLeg = 0;
+        _tourNext = 0;
         _frames.Clear();
         _cloudDirty = true;
         _accumulator = 0;
@@ -105,6 +129,7 @@ public partial class HopperDebugView : Node3D
             case Key.P: _paused = !_paused; break;
             case Key.M: _slow = !_slow; break;
             case Key.V: _cloud.Visible = !_cloud.Visible; break;
+            case Key.B: _mapView?.NextMode(); break;
             default: return;
         }
         GetViewport().SetInputAsHandled();
@@ -154,6 +179,16 @@ public partial class HopperDebugView : Node3D
         {
             if (_world.Time > 1 && _hopper.Assist.State == GoToState.Idle)
                 _hopper.Assist.GoTo(new Vec2(_level.Spawn.X, _level.Spawn.Y + 1.5), _world.Time);
+            return;
+        }
+        // `godot -- --demo-map`: a tour of the start room (screenshots of the base station's map).
+        if (System.Array.IndexOf(args, "--demo-map") >= 0)
+        {
+            Vec2[] tour = { new(0, 1.5), new(1.0, 1.5), new(0, 0) };
+            // a pause after each arrival: chaining hops straight into a new leg can tip the robot (DECISIONS.md, open)
+            if (_hopper.Assist.State == GoToState.Going) _tourNext = _world.Time + 1.5;
+            else if (_world.Time > 1 && _world.Time >= _tourNext && _tourLeg < tour.Length)
+                _hopper.Assist.GoTo(_level.Spawn + tour[_tourLeg++], _world.Time);
             return;
         }
         if (!Controlled)
@@ -294,7 +329,20 @@ public partial class HopperDebugView : Node3D
             (h.Fallen ? "   FALLEN (T: reset)" : "") + (_paused ? "   PAUSED" : "") + (_slow ? "   SLOW x0.1" : "") + "\n" +
             $"dToF {h.Tof?.Last?.ValidCount ?? 0,2}/64 zones   assist {h.Assist.State}" +
             (h.Assist.Target is { } tg ? $" to ({tg.X:F2}, {tg.Y:F2})" : "") +
-            (h.Assist.Lean is { } ln ? $"  lean {Mathf.RadToDeg(ln):F1} deg" : "") + $"   learned hop k {h.Assist.HopK:F2} m";
+            (h.Assist.Lean is { } ln ? $"  lean {Mathf.RadToDeg(ln):F1} deg" : "") + $"   learned hop k {h.Assist.HopK:F2} m\n" +
+            RadioLine();
+    }
+
+    private string RadioLine()
+    {
+        RadioLink l = _link;
+        BaseStation b = _station;
+        Matcher m = b.Matcher;
+        MapCorrection c = b.Correction;
+        return $"radio {l.Rssi,4:F0} dBm  loss {l.PacketErrorRate * 100,3:F0} %  queue {l.Queued,3}  {l.Throughput,3:F0} kbit/s  " +
+               $"latency {l.Latency * 1000,3:F0} ms   base: {b.Map.Count} cells, matched {m.Accepted}/{m.Runs}, loops {m.Loops}, " +
+               $"correction ({c.Translation.X:F2}, {c.Translation.Y:F2}, {c.Translation.Z:F2}) m {Mathf.RadToDeg(c.Theta):F1} deg, " +
+               $"applied {_hopper.CorrectionsApplied}x";
     }
 
     private void UpdateCloud()
