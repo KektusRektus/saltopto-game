@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The simulation: world, physics, robots, sensors, firmware, link. Knows the truth. Must never reference Godot. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Saltopto.Sim</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Protocol/ is its own project; keep its sources and build output out of this one. -->
+    <Compile Remove="Protocol/**" />
+    <None Remove="Protocol/**" />
+    <EmbeddedResource Remove="Protocol/**" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="Protocol/Saltopto.Sim.Protocol.csproj" />
+  </ItemGroup>
+</Project>

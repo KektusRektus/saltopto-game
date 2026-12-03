@@ -1,0 +1,6 @@
+# Normalize line endings in the repository (Godot and CI run on Linux too).
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.wav binary
+*.ogg binary

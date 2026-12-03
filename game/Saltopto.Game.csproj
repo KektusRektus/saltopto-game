@@ -1,0 +1,12 @@
+<Project Sdk="Godot.NET.Sdk/4.7.2">
+  <!-- Godot game layer: rendering, UI, input, audio. Reads the simulation and sends commands; never changes sim state directly. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <RootNamespace>Saltopto.Game</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../sim/Saltopto.Sim.csproj" />
+    <ProjectReference Include="../base/Saltopto.Base.csproj" />
+  </ItemGroup>
+</Project>

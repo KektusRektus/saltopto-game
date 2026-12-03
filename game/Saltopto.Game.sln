@@ -1,0 +1,40 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Saltopto.Game", "Saltopto.Game.csproj", "{D392BBBF-D9CC-4FC5-8B01-06F601F9623A}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Saltopto.Sim", "..\sim\Saltopto.Sim.csproj", "{B0890A1E-43E6-46C1-8C1E-B77E6970C043}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Saltopto.Sim.Protocol", "..\sim\Protocol\Saltopto.Sim.Protocol.csproj", "{6EBBE282-AB8A-41E5-9660-C785971C1149}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Saltopto.Base", "..\base\Saltopto.Base.csproj", "{62A5CD92-5DB6-4C63-8568-B2C7C157FFE9}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{D392BBBF-D9CC-4FC5-8B01-06F601F9623A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D392BBBF-D9CC-4FC5-8B01-06F601F9623A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D392BBBF-D9CC-4FC5-8B01-06F601F9623A}.Release|Any CPU.ActiveCfg = Debug|Any CPU
+		{D392BBBF-D9CC-4FC5-8B01-06F601F9623A}.Release|Any CPU.Build.0 = Debug|Any CPU
+		{B0890A1E-43E6-46C1-8C1E-B77E6970C043}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B0890A1E-43E6-46C1-8C1E-B77E6970C043}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B0890A1E-43E6-46C1-8C1E-B77E6970C043}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B0890A1E-43E6-46C1-8C1E-B77E6970C043}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6EBBE282-AB8A-41E5-9660-C785971C1149}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6EBBE282-AB8A-41E5-9660-C785971C1149}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6EBBE282-AB8A-41E5-9660-C785971C1149}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6EBBE282-AB8A-41E5-9660-C785971C1149}.Release|Any CPU.Build.0 = Release|Any CPU
+		{62A5CD92-5DB6-4C63-8568-B2C7C157FFE9}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{62A5CD92-5DB6-4C63-8568-B2C7C157FFE9}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{62A5CD92-5DB6-4C63-8568-B2C7C157FFE9}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{62A5CD92-5DB6-4C63-8568-B2C7C157FFE9}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal
