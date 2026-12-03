@@ -130,8 +130,7 @@ public class HopperGoldenTests
         Sample end = r.Ref[^1], endPort = r.Port[^1];
         Check(Math.Abs((1 - end.Soc) - (1 - endPort.Soc)) < 0.01 * (1 - end.Soc), $"energy used {1 - end.Soc} vs {1 - endPort.Soc}");
         Check((end.P - endPort.P).Length < 0.01, $"end position {end.P} vs {endPort.P}");
-        Assert.True(bad.Count == 0, string.Join("
-", bad));
+        Assert.True(bad.Count == 0, string.Join(Environment.NewLine, bad));
     }
 
     /// <summary>Indices of the events that belong to real hops: every event other than lift-off and touchdown, a
