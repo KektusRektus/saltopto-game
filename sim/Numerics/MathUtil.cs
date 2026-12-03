@@ -11,6 +11,19 @@ public static class MathUtil
     /// <summary>Reference: <c>clamp(x, a, b)</c>. NaN passes through, as in JS.</summary>
     public static double Clamp(double x, double lo, double hi) => x < lo ? lo : x > hi ? hi : x;
 
+    /// <summary>
+    /// JS <c>Math.round</c>: nearest integer, ties towards +infinity (V8: ceil, then step back if that overshoots by more
+    /// than 0.5). Not <c>Math.Round</c>, which rounds ties to even.
+    /// </summary>
+    public static double JsRound(double x)
+    {
+        double c = Math.Ceiling(x);
+        return c - 0.5 > x ? c - 1 : c;
+    }
+
+    /// <summary>JS <c>Math.sign(x) || 1</c>: the sign, with 0 and NaN mapped to 1.</summary>
+    public static double SignOrOne(double x) => x > 0 ? 1 : x < 0 ? -1 : 1;
+
     /// <summary>JS <c>len || 1</c>: zero and NaN are falsy in JS, so both become 1.</summary>
     internal static double OrOne(double length) => length == 0 || double.IsNaN(length) ? 1 : length;
 
