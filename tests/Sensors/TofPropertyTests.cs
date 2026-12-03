@@ -100,3 +100,50 @@ public class TofPropertyTests
         Assert.True(cont.NoiseK < auto.NoiseK);
     }
 }
+
+/// <summary>Zone geometry (reference: framePoints).</summary>
+public class TofGeometryTests
+{
+    [Fact]
+    public void Zone_directions_are_unit_symmetric_and_tilted_down()
+    {
+        var p = new TofParams();
+        for (int i = 0; i < 8; i++)
+            for (int j = 0; j < 8; j++)
+            {
+                Vec3 d = TofGeometry.ZoneDirection(8, p.FieldOfView, p.Depression, i, j), m = TofGeometry.ZoneDirection(8, p.FieldOfView, p.Depression, i, 7 - j);
+                Assert.Equal(1, d.Length, 12);
+                Assert.Equal(d.Y, -m.Y, 12); // left-right mirror
+                Assert.True(d.X > 0.5);
+            }
+        // the middle of the grid looks along the optical axis: forward, 15 degrees down
+        Vec3 top = TofGeometry.ZoneDirection(8, p.FieldOfView, p.Depression, 3, 3), bottom = TofGeometry.ZoneDirection(8, p.FieldOfView, p.Depression, 4, 4);
+        Vec3 axis = (top + bottom).Normalized();
+        Assert.Equal(-Math.Sin(p.Depression), axis.Z, 3);
+        Assert.True(top.Z > bottom.Z);
+    }
+
+    [Fact]
+    public void Points_of_a_still_frame_lie_on_the_zone_centre_rays_near_the_surface()
+    {
+        BunkerLevel level = BunkerGenerator.Generate(7);
+        var q = Quat.FromAxisAngle(Vec3.UnitZ, Math.PI / 2);
+        var pos = new Vec3(level.Spawn.X, level.Spawn.Y, level.Terrain.Height(level.Spawn.X, level.Spawn.Y) + 0.12);
+        TofFrame f = new TofSensor(new TofParams(), level.Terrain, new Rng(3)).Capture(0, new TofPose(pos, q, Vec3.Zero, Vec3.Zero), pos, q, 0);
+        List<TofPoint> pts = TofGeometry.Points(f, pos, q);
+        Assert.Equal(f.ValidCount, pts.Count);
+        Mat3 r = Mat3.FromQuat(q);
+        Vec3 o = pos + r * f.MountPosition;
+        int near = 0;
+        foreach (TofPoint p in pts)
+        {
+            Vec3 d = r * TofGeometry.ZoneDirection(8, f.FieldOfView, f.Depression, p.Zone / 8, p.Zone % 8);
+            Assert.True(((p.Position - o) - d * p.Range).Length < 1e-9, "point is not on the zone's centre ray");
+            // the range is a mean over the zone (5.6 degrees wide); at grazing angles on the floor it can be far
+            // from where the centre ray lands, so only most zones are close
+            double tc = level.Terrain.RayAll(o, d, 4.2, null)?.T ?? 99;
+            if (Math.Abs(tc - p.Range) < 0.1 * tc + 0.05) near++;
+        }
+        Assert.True(near > 0.8 * pts.Count, $"only {near} of {pts.Count} points near the surface their centre ray hits");
+    }
+}

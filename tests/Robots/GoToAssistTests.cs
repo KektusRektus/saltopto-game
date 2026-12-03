@@ -55,6 +55,33 @@ public class GoToAssistTests
         Assert.Equal(GoToState.Arrived, h.Assist.State);
     }
 
+    /// <summary>Regression: the lean is chosen once per hop on the ground. Recomputing it in flight from the shrinking
+    /// distance (14.9 down to 4.6 degrees) made the firmware set up the wrong touchdown and the robot tipped over.</summary>
+    [Fact]
+    public void Lean_and_direction_are_held_during_flight()
+    {
+        var (world, h, level) = Make(7);
+        h.Assist.GoTo(new Vec2(level.Spawn.X + 1.5, level.Spawn.Y), world.Time);
+        int flightSamples = 0;
+        double? leanAtLiftoff = null;
+        Vec2 stickAtLiftoff = default;
+        bool wasFlying = false;
+        while (world.Time < 6 && h.Assist.State == GoToState.Going)
+        {
+            world.Run(0.005);
+            bool flying = h.Phase == HopPhase.Flight && h.Hops > 4; // after the spawn bounces
+            if (flying && !wasFlying) { leanAtLiftoff = h.Input.LeanAuto; stickAtLiftoff = h.Input.Stick; }
+            if (flying && leanAtLiftoff is not null)
+            {
+                Assert.Equal(leanAtLiftoff, h.Input.LeanAuto);
+                Assert.Equal(stickAtLiftoff, h.Input.Stick);
+                flightSamples++;
+            }
+            wasFlying = flying;
+        }
+        Assert.True(flightSamples > 50, $"only {flightSamples} samples in flight");
+    }
+
     [Fact]
     public void Learns_its_hop_length_from_its_own_hops()
     {

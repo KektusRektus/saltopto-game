@@ -1,19 +1,27 @@
 using Godot;
+using System.Collections.Generic;
 using Saltopto.Sim;
+using Saltopto.Sim.Firmware;
 using Saltopto.Sim.Levels;
 using Saltopto.Sim.Numerics;
 using Saltopto.Sim.Robots;
+using Saltopto.Sim.Sensors;
 
 namespace Saltopto.Game.Debug;
 
 /// <summary>
 /// Debug "truth" view of one hopper driven by the simulation: body, props (glow = thrust), leg and foot (green on the
-/// ground), heading marker, and a telemetry line. Keyboard: WASD / arrows hop relative to the camera, Space hop in
-/// place, Q / E turn, Shift gentle, T reset, P pause, M slow motion. Not what the player sees.
+/// ground), heading marker, the dToF points of the last seconds (placed with the robot's own pose estimate, coloured by
+/// range), and a telemetry line. Keyboard: WASD / arrows hop relative to the camera, Space hop in place, Q / E turn,
+/// Shift gentle, T reset, P pause, M slow motion, V dToF points. Right click on the floor: hop there (on-board assist).
+/// Not what the player sees.
 /// </summary>
 public partial class HopperDebugView : Node3D
 {
     private const int RngSeed = 4242;
+    private const int TofRngSeed = 5150;
+    /// <summary>Frames of dToF points kept on screen (15 Hz: 3 s).</summary>
+    private const int CloudFrames = 45;
     private const int MaxStepsPerFrame = 4000;
 
     private readonly BunkerLevel _level;
@@ -30,6 +38,11 @@ public partial class HopperDebugView : Node3D
     private readonly StandardMaterial3D _footMaterial = new() { AlbedoColor = Colors.Gray };
     private StandardMaterial3D[] _propMaterials = [];
     private Label _hud = null!;
+    private MultiMeshInstance3D _cloud = null!;
+    private readonly Queue<TofFrame> _frames = new();
+    private bool _cloudDirty;
+    private MeshInstance3D _targetMarker = null!;
+    private readonly StandardMaterial3D _targetMaterial = new() { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Colors.Cyan };
 
     /// <summary>Whether the keyboard drives the robot (false: the keys belong to the free camera).</summary>
     public bool Controlled { get; set; } = true;
@@ -52,7 +65,7 @@ public partial class HopperDebugView : Node3D
         ResetRobot();
         BuildVisuals();
         var ui = new CanvasLayer();
-        _hud = new Label { AnchorTop = 1, AnchorBottom = 1, OffsetTop = -40, OffsetLeft = 12 };
+        _hud = new Label { AnchorTop = 1, AnchorBottom = 1, OffsetTop = -62, OffsetLeft = 12 };
         _hud.AddThemeColorOverride("font_color", Colors.White);
         _hud.AddThemeColorOverride("font_outline_color", Colors.Black);
         _hud.AddThemeConstantOverride("outline_size", 4);
@@ -64,21 +77,48 @@ public partial class HopperDebugView : Node3D
     private void ResetRobot()
     {
         _world = new World(_level.Terrain);
-        _hopper = _world.AddHopper(new HopperParams(), new Rng(RngSeed), _level.Spawn);
+        _hopper = _world.AddHopper(new HopperParams(), new Rng(RngSeed), _level.Spawn, tofRng: new Rng(TofRngSeed));
+        _world.TofFrameReady = (_, f) =>
+        {
+            _frames.Enqueue(f);
+            while (_frames.Count > CloudFrames) _frames.Dequeue();
+            _cloudDirty = true;
+        };
+        _frames.Clear();
+        _cloudDirty = true;
         _accumulator = 0;
     }
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (!Controlled || e is not InputEventKey { Pressed: true, Echo: false } key) return;
+        if (!Controlled) return;
+        if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } click)
+        {
+            PickTarget(click.Position);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (e is not InputEventKey { Pressed: true, Echo: false } key) return;
         switch (key.Keycode)
         {
             case Key.T: ResetRobot(); break;
             case Key.P: _paused = !_paused; break;
             case Key.M: _slow = !_slow; break;
+            case Key.V: _cloud.Visible = !_cloud.Visible; break;
             default: return;
         }
         GetViewport().SetInputAsHandled();
+    }
+
+    /// <summary>Right click: cast the mouse ray into the simulated level (Godot has no colliders here) and send the
+    /// robot there.</summary>
+    private void PickTarget(Vector2 mouse)
+    {
+        Vec3 from = SimConvert.ToSim(_camera.ProjectRayOrigin(mouse));
+        Vec3 dir = SimConvert.ToSim(_camera.ProjectRayNormal(mouse)).Normalized();
+        if (_world.Terrain.RayAll(from, dir, 60, null) is not { } hit) return;
+        Vec3 p = from + dir * hit.T;
+        _hopper.Assist.GoTo(new Vec2(p.X, p.Y), _world.Time);
     }
 
     public override void _PhysicsProcess(double delta)
@@ -103,9 +143,17 @@ public partial class HopperDebugView : Node3D
     {
         HopperInput input = _hopper.Input;
         // `godot -- --demo-hop`: hop forward without a keyboard (screenshots, smoke runs).
-        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--demo-hop") >= 0)
+        string[] args = OS.GetCmdlineUserArgs();
+        if (System.Array.IndexOf(args, "--demo-hop") >= 0)
         {
             input.StickWorld = _world.Time > 1 ? new Vec2(0, 0.6) : new Vec2(0, 0);
+            return;
+        }
+        // `godot -- --demo-goto`: after a second, send the robot 1.5 m north into open floor (as a right click would).
+        if (System.Array.IndexOf(args, "--demo-goto") >= 0)
+        {
+            if (_world.Time > 1 && _hopper.Assist.State == GoToState.Idle)
+                _hopper.Assist.GoTo(new Vec2(_level.Spawn.X, _level.Spawn.Y + 1.5), _world.Time);
             return;
         }
         if (!Controlled)
@@ -114,6 +162,13 @@ public partial class HopperDebugView : Node3D
             input.Jump = false;
             input.YawRate = 0;
             return;
+        }
+        bool manual = Pressed(Key.W, Key.Up) || Pressed(Key.S, Key.Down) || Pressed(Key.A, Key.Left) || Pressed(Key.D, Key.Right)
+                      || Input.IsKeyPressed(Key.Space) || Input.IsKeyPressed(Key.Q) || Input.IsKeyPressed(Key.E);
+        if (_hopper.Assist.State == GoToState.Going)
+        {
+            if (!manual) return; // the assist is steering
+            _hopper.Assist.Cancel(); // any movement key takes the robot back
         }
         float fwd = (Pressed(Key.W, Key.Up) ? 1 : 0) - (Pressed(Key.S, Key.Down) ? 1 : 0);
         float right = (Pressed(Key.D, Key.Right) ? 1 : 0) - (Pressed(Key.A, Key.Left) ? 1 : 0);
@@ -181,6 +236,31 @@ public partial class HopperDebugView : Node3D
         AddChild(_leg);
         _foot = new MeshInstance3D { Name = "Foot", Mesh = new SphereMesh { Radius = 0.007f, Height = 0.014f }, MaterialOverride = _footMaterial };
         AddChild(_foot);
+
+        _cloud = new MultiMeshInstance3D
+        {
+            Name = "TofPoints",
+            Multimesh = new MultiMesh
+            {
+                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                UseColors = true,
+                Mesh = new BoxMesh { Size = new Vector3(0.012f, 0.012f, 0.012f) },
+                InstanceCount = CloudFrames * 64,
+                VisibleInstanceCount = 0,
+            },
+            MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        AddChild(_cloud);
+        _targetMarker = new MeshInstance3D
+        {
+            Name = "Target",
+            Mesh = new TorusMesh { InnerRadius = 0.3f, OuterRadius = 0.35f, Rings = 32 },
+            MaterialOverride = _targetMaterial,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Visible = false,
+        };
+        AddChild(_targetMarker);
     }
 
     private void UpdateVisuals()
@@ -200,6 +280,8 @@ public partial class HopperDebugView : Node3D
             var basis = new Basis(new Quaternion(Vector3.Up, span / len)) * Basis.FromScale(new Vector3(1, len, 1));
             _leg.Transform = new Transform3D(basis, (body + foot) * 0.5f);
         }
+        UpdateCloud();
+        UpdateTarget();
         System.ReadOnlySpan<double> thrust = h.Props.Thrust;
         for (int i = 0; i < _propMaterials.Length; i++)
         {
@@ -209,6 +291,42 @@ public partial class HopperDebugView : Node3D
         _hud.Text =
             $"t {_world.Time,6:F2} s   {h.Phase,-8} lift-offs {h.Hops,3}   last apex {h.LastApex * 100,5:F1} cm  hop {h.LastHopLength * 100,5:F1} cm   " +
             $"battery {h.Battery.Soc * 100,5:F1} %  {h.Battery.Voltage:F2} V  {h.Power.Total:F2} W" +
-            (h.Fallen ? "   FALLEN (T: reset)" : "") + (_paused ? "   PAUSED" : "") + (_slow ? "   SLOW x0.1" : "");
+            (h.Fallen ? "   FALLEN (T: reset)" : "") + (_paused ? "   PAUSED" : "") + (_slow ? "   SLOW x0.1" : "") + "\n" +
+            $"dToF {h.Tof?.Last?.ValidCount ?? 0,2}/64 zones   assist {h.Assist.State}" +
+            (h.Assist.Target is { } tg ? $" to ({tg.X:F2}, {tg.Y:F2})" : "") +
+            (h.Assist.Lean is { } ln ? $"  lean {Mathf.RadToDeg(ln):F1} deg" : "") + $"   learned hop k {h.Assist.HopK:F2} m";
+    }
+
+    private void UpdateCloud()
+    {
+        if (!_cloudDirty) return;
+        _cloudDirty = false;
+        MultiMesh mm = _cloud.Multimesh;
+        int n = 0;
+        foreach (TofFrame f in _frames)
+            foreach (TofPoint p in TofGeometry.Points(f, f.EstimatedPosition, f.EstimatedAttitude))
+            {
+                if (n >= mm.InstanceCount) break;
+                mm.SetInstanceTransform(n, new Transform3D(Basis.Identity, SimConvert.ToGodot(p.Position)));
+                // near: yellow, far (4 m): blue
+                float k = Mathf.Clamp((float)p.Range / 4f, 0, 1);
+                mm.SetInstanceColor(n, new Color(1f - k * 0.8f, 0.9f - k * 0.5f, 0.2f + k * 0.8f));
+                n++;
+            }
+        mm.VisibleInstanceCount = n;
+    }
+
+    private void UpdateTarget()
+    {
+        GoToAssist a = _hopper.Assist;
+        _targetMarker.Visible = a.Target is not null && a.State != GoToState.Idle;
+        if (a.Target is not { } t) return;
+        _targetMarker.Position = SimConvert.ToGodot(t, _world.Terrain.Height(t.X, t.Y) + 0.01);
+        _targetMaterial.AlbedoColor = a.State switch
+        {
+            GoToState.Going => Colors.Cyan,
+            GoToState.Arrived => Colors.LimeGreen,
+            _ => Colors.OrangeRed,
+        };
     }
 }

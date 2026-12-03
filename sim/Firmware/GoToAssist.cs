@@ -105,6 +105,10 @@ public sealed class GoToAssist
             _progressT = time;
         }
         input.StickWorld = null;
+        // Direction and lean are chosen once per hop, on the ground. The firmware uses the lean in flight to set up the
+        // touchdown, so changing it mid-air (the remaining distance shrinks) lands the robot crooked: it fell.
+        bool onGround = ((IHopperSensors)_robot).FootSwitch;
+        if (!onGround && Lean is not null) return;
         if (time < _backoffUntil)
         {
             input.Stick = _backoffStick;

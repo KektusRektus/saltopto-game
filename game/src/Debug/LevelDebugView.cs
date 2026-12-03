@@ -126,7 +126,8 @@ public partial class LevelDebugView : Node3D
                      "    F: camera " + (_follow ? "follows robot" : "free") + "    H: hide help\n" +
                      "Left drag: orbit    Wheel: zoom" + (_follow ? "" : "    WASD: move    Q/E: down/up") + "\n" +
                      (_follow
-                         ? "Robot: WASD/arrows hop (relative to camera)   Space: hop in place   Q/E: turn   Shift: gentle   T: reset   P: pause   M: slow motion"
+                         ? "Robot: WASD/arrows hop (relative to camera)   Space: hop in place   Q/E: turn   Shift: gentle   T: reset   P: pause   M: slow motion\n" +
+                           "Right click on the floor: hop there (any movement key takes over)   V: dToF points (placed with the robot's own estimate)"
                          : "Robot keys work only while the camera follows it (F)");
     }
 

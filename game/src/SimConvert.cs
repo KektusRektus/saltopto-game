@@ -28,6 +28,9 @@ public static class SimConvert
             new Vector3((float)m02, (float)m12, (float)m22));
     }
 
+    /// <summary>Godot vector to sim coordinates (inverse of <see cref="ToGodot(Vec3)"/>).</summary>
+    public static Vec3 ToSim(Vector3 v) => new(v.X, -v.Z, v.Y);
+
     /// <summary>Horizontal part of a Godot vector in sim coordinates (x, y).</summary>
     public static Vec2 ToSimXY(Vector3 v) => new(v.X, -v.Z);
 
