@@ -56,6 +56,7 @@ public sealed class Hopper : IHopperSensors
         Props = new PropRing(p);
         Battery = new Battery(p.CapacityAh, p.InternalResistance);
         Imu = new Imu(p, rng);
+        Assist = new GoToAssist(this);
         Firmware = new HopperFirmware(p, Props, this, new Estimator(p, default, Quat.Identity, Vec3.Zero)); // replaced in Reset
         Reset(spawn, yaw);
     }
@@ -68,6 +69,12 @@ public sealed class Hopper : IHopperSensors
     public Battery Battery { get; }
     public Imu Imu { get; }
     public HopperFirmware Firmware { get; private set; }
+    /// <summary>On-board point-and-click (idle until given a target).</summary>
+    public GoToAssist Assist { get; }
+    /// <summary>The dToF sensor, if fitted (<see cref="World.AddHopper"/>).</summary>
+    public Sensors.TofSensor? Tof { get; internal set; }
+    /// <summary>Time of the last dToF frame [s] (scheduled by <see cref="World.Step"/>).</summary>
+    internal double TofLastTime { get; set; }
 
     // ---- true state (never visible to the firmware)
     /// <summary>Body COM position [m], velocity [m/s] (world).</summary>

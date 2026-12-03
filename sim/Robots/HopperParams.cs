@@ -145,6 +145,10 @@ public sealed record HopperParams
     /// <summary>Lean reference rate [1/s] and acceleration [1/s^2] limits (sin of tilt).</summary>
     public double LeanRate { get; init; } = 0.6;
     public double LeanAcc { get; init; } = 4.0;
+    /// <summary>Assists choose the lean for each hop between these limits [rad]. Reference: <c>adaptiveLean, leanMin, leanMax</c>.</summary>
+    public bool AdaptiveLean { get; init; } = true;
+    public double LeanMin { get; init; } = 3 * MathUtil.Deg;
+    public double LeanMax { get; init; } = 16 * MathUtil.Deg;
     public double ReleaseTolerance { get; init; } = 1.5 * MathUtil.Deg;
     public double ReleaseRateTolerance { get; init; } = 0.4;
     public Gait Gait { get; init; } = Gait.Chain;
