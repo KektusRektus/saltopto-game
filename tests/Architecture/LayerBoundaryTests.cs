@@ -11,7 +11,7 @@ namespace Saltopto.Tests.Architecture;
 /// </summary>
 public class LayerBoundaryTests
 {
-    private static readonly Assembly Sim = typeof(Saltopto.Sim.AssemblyMarker).Assembly;
+    private static readonly Assembly Sim = typeof(Saltopto.Sim.Numerics.Rng).Assembly;
     private static readonly Assembly Protocol = typeof(Saltopto.Sim.Protocol.AssemblyMarker).Assembly;
     private static readonly Assembly Base = typeof(Saltopto.Base.AssemblyMarker).Assembly;
 

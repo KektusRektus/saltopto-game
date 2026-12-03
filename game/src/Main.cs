@@ -7,7 +7,7 @@ public partial class Main : Node
 {
     public override void _Ready()
     {
-        GD.Print($"Saltopto boot OK (sim: {typeof(Saltopto.Sim.AssemblyMarker).Assembly.GetName().Name}, " +
+        GD.Print($"Saltopto boot OK (sim: {typeof(Saltopto.Sim.Numerics.Rng).Assembly.GetName().Name}, " +
                  $"base: {typeof(Saltopto.Base.AssemblyMarker).Assembly.GetName().Name})");
     }
 }
