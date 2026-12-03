@@ -100,10 +100,10 @@ public class HopperGoldenTests
     }
 
     /// <summary>After the exact window (docs/ARCHITECTURE.md: then compare statistics): the same sequence of real
-    /// hop events, real hops (apex &gt; 5 cm) within 1 % in apex height and length, releases and their lift-offs within
+    /// hop events, real hops within 1 % in apex height and length, releases and their lift-offs within
     /// 1 ms, energy used within 1 %, end position within 1 cm after 11 s.
-    /// The few-millimetre bounces after a landing are left out: they are chaotic, and Linux and Windows libm
-    /// (1 ulp apart) already disagree on how many there are (CI, 2026-12-03; DECISIONS.md).</summary>
+    /// The bounces after a landing are left out: they are chaotic, and Linux and Windows libm (1 ulp apart) already
+    /// disagree on how many there are and how high they go (CI, 2026-12-03; DECISIONS.md).</summary>
     [Fact]
     public void Hop_statistics_match_over_the_whole_run()
     {
@@ -111,7 +111,7 @@ public class HopperGoldenTests
         var refHops = RealHopEvents(r.RefEvents.Select(e => (e.Name, e.Apex)).ToList()).Select(i => r.RefEvents[i]).ToList();
         var portHops = RealHopEvents(r.PortEvents.Select(e => (e.Name, e.Value)).ToList()).Select(i => r.PortEvents[i]).ToList();
         Assert.Equal(refHops.Select(e => e.Name), portHops.Select(e => e.Name));
-        Assert.Contains(refHops, e => e.Name == "release");
+        Assert.True(refHops.Count(e => e.Name == "touchdown") >= 3, "the scenario must contain real hops");
         for (int i = 0; i < refHops.Count; i++)
         {
             RefEvent a = refHops[i];
@@ -119,6 +119,7 @@ public class HopperGoldenTests
             if (a.Name is "release" or "liftoff") Assert.True(Math.Abs(a.T - b.T) < 1e-3, $"{a.Name} at {a.T} vs {b.T}");
             if (a.Name == "touchdown")
             {
+                Assert.True(a.Apex > 0.05, $"real hop with an apex of only {a.Apex} m at {a.T}");
                 Assert.True(Math.Abs(a.Apex - b.Value) < 0.01 * a.Apex, $"apex {a.Apex} vs {b.Value}");
                 Assert.True(Math.Abs(a.Hop - b.Value2) < 0.01 * Math.Max(a.Hop, 0.01), $"hop length {a.Hop} vs {b.Value2}");
             }
@@ -129,18 +130,25 @@ public class HopperGoldenTests
     }
 
     /// <summary>Indices of the events that belong to real hops: every event other than lift-off and touchdown, a
-    /// lift-off right after a release, and a touchdown after an apex above 5 cm.</summary>
+    /// lift-off right after a release, and the first touchdown after such a lift-off. Rebounds are left out, however
+    /// high (one of 5 cm already differs between platforms).</summary>
     private static IEnumerable<int> RealHopEvents(List<(string Name, double Apex)> events)
     {
+        bool inRealHop = false;
         for (int i = 0; i < events.Count; i++)
         {
-            (string name, double apex) = events[i];
-            bool keep = name switch
+            string name = events[i].Name;
+            bool keep;
+            if (name == "liftoff")
             {
-                "liftoff" => i > 0 && events[i - 1].Name == "release",
-                "touchdown" => apex > 0.05,
-                _ => true,
-            };
+                keep = inRealHop = i > 0 && events[i - 1].Name == "release";
+            }
+            else if (name == "touchdown")
+            {
+                keep = inRealHop;
+                inRealHop = false;
+            }
+            else keep = true;
             if (keep) yield return i;
         }
     }
