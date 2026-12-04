@@ -58,13 +58,14 @@ public class LocalizationBenchmarkTests
     }
 
     /// <summary>The variants measured: the reference matcher, then each improvement on top (docs/LOCALIZATION.md).</summary>
-    public static TheoryData<string> Variants => new() { "reference", "stance-floor", "spin-scan" };
+    public static TheoryData<string> Variants => new() { "reference", "stance-floor", "spin-scan", "pose-graph" };
 
     internal static Saltopto.Base.BaseStationParams Params(string variant) => variant switch
     {
         "reference" => new(),
         "stance-floor" => new() { StanceFloor = true },
         "spin-scan" => new() { StanceFloor = true, SpinScan = true },
+        "pose-graph" => new() { StanceFloor = true, SpinScan = true, PoseGraph = true },
         _ => throw new ArgumentException(variant),
     };
 

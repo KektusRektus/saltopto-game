@@ -64,6 +64,102 @@ public sealed class Matcher
     {
         _p = p;
         _bounds = bounds;
+        if (p.PoseGraph) Graph = new PoseGraph();
+    }
+
+    // ---- pose graph (not in the reference, docs/LOCALIZATION.md) ----
+
+    /// <summary>One node per recorded batch: the robot pose of its last frame. Null unless
+    /// <see cref="BaseStationParams.PoseGraph"/>.</summary>
+    public PoseGraph? Graph { get; private set; }
+    private readonly List<(int First, int Count, Vec3 RawP, double RawYaw)> _nodes = new();
+    private bool _newSegment;
+    private int _lastSeqEdge = -1;
+    private MapTransform? _preSpin;
+    public int GraphSolves { get; private set; }
+    public int LastNode => _nodes.Count - 1;
+    public (int First, int Count) NodeFrames(int node) => (_nodes[node].First, _nodes[node].Count);
+
+    private static readonly PoseSigma StartSigma = new(0.001, 0.001, 0.0002);
+    private static readonly PoseSigma RestartSigma = new(0.05, 0.05, 1 * MathUtil.Deg);
+    private static readonly PoseSigma LoopSigma = new(0.02, 0.02, 0.3 * MathUtil.Deg);
+
+    /// <summary>Odometry between two batches: a few millimetres, plus drift with the distance hopped and the angle
+    /// turned (gyro scale error).</summary>
+    private static PoseSigma OdometrySigma(double distance, double turn) =>
+        new(0.004 + 0.03 * distance, 0.004 + 0.02 * distance, 0.1 * MathUtil.Deg + 0.5 * MathUtil.Deg * distance + 0.01 * turn);
+
+    private void AddGraphNode(int first, int count, MapTransform tr)
+    {
+        var (rp, rq) = Raw(Log[first + count - 1].Frame);
+        double ryaw = rq.Yaw, c = Math.Cos(tr.Theta), s = Math.Sin(tr.Theta);
+        var pose = new Pose4(new Vec3(c * rp.X - s * rp.Y + tr.T.X, s * rp.X + c * rp.Y + tr.T.Y, rp.Z + tr.T.Z), Pose4.Wrap(ryaw + tr.Theta));
+        int n = Graph!.AddNode(pose);
+        _nodes.Add((first, count, rp, ryaw));
+        _lastSeqEdge = -1;
+        if (n == 0) Graph.AddPrior(n, pose, StartSigma);
+        else if (_newSegment) Graph.AddPrior(n, pose, RestartSigma); // odometry restarted: no edge to before
+        else
+        {
+            var prev = _nodes[n - 1];
+            double d = MathUtil.Hypot(rp.X - prev.RawP.X, rp.Y - prev.RawP.Y), turn = Math.Abs(Pose4.Wrap(ryaw - prev.RawYaw));
+            _lastSeqEdge = Graph.AddRelative(n - 1, n, Pose4.Between(Graph[n - 1], pose), OdometrySigma(d, turn));
+        }
+        _newSegment = false;
+    }
+
+    /// <summary>The correction when a spin began (before any of its frames moved it).</summary>
+    internal void BeginSpin(MapCorrection before) => _preSpin = new MapTransform(before.Translation, before.Theta);
+
+    /// <summary>
+    /// The last batch is a spin registered to the anchors: hold its pose there. Its odometry edge is set back to the
+    /// pose before that registration, so the jump the anchors made is new evidence that the solve spreads back along
+    /// the path, not something the odometry already agreed with.
+    /// </summary>
+    internal void AnchorLast(PoseSigma s)
+    {
+        int n = LastNode;
+        if (_lastSeqEdge >= 0 && _preSpin is MapTransform pre)
+        {
+            var (_, _, rp, ryaw) = _nodes[n];
+            double c = Math.Cos(pre.Theta), sn = Math.Sin(pre.Theta);
+            var before = new Pose4(new Vec3(c * rp.X - sn * rp.Y + pre.T.X, sn * rp.X + c * rp.Y + pre.T.Y, rp.Z + pre.T.Z), Pose4.Wrap(ryaw + pre.Theta));
+            Graph!.SetRelative(_lastSeqEdge, Pose4.Between(Graph[n - 1], before));
+        }
+        Graph!.AddPrior(n, Graph[n], s);
+    }
+
+    /// <summary>A loop closure as a graph edge: the last node, moved by the loop fit, seen from the keyframe's node.</summary>
+    internal void AddLoopEdge(MatchResult res)
+    {
+        int n = LastNode, li = Keys[res.Keyframe].I, k = 0;
+        while (k + 1 < _nodes.Count && _nodes[k + 1].First <= li) k++;
+        Pose4 x = Graph![n];
+        Vec3 cen = res.Centroid;
+        double c = Math.Cos(res.Dth), s = Math.Sin(res.Dth);
+        var moved = new Pose4(new Vec3(cen.X + c * (x.P.X - cen.X) - s * (x.P.Y - cen.Y) + res.Dt.X,
+            cen.Y + s * (x.P.X - cen.X) + c * (x.P.Y - cen.Y) + res.Dt.Y, x.P.Z + res.Dt.Z), Pose4.Wrap(x.Yaw + res.Dth));
+        Graph.AddRelative(k, n, Pose4.Between(Graph[k], moved), LoopSigma);
+        Loops++;
+        _coolS = Path + 1.5;
+    }
+
+    /// <summary>Solves the graph and moves every logged frame, keyframe and the current correction with its node.</summary>
+    internal void OptimizeGraph()
+    {
+        Graph!.Optimize();
+        GraphSolves++;
+        for (int i = 0; i < _nodes.Count; i++)
+        {
+            var (first, count, rp, ryaw) = _nodes[i];
+            Pose4 x = Graph[i];
+            double th = Pose4.Wrap(x.Yaw - ryaw), c = Math.Cos(th), s = Math.Sin(th);
+            var tr = new MapTransform(new Vec3(x.P.X - (c * rp.X - s * rp.Y), x.P.Y - (s * rp.X + c * rp.Y), x.P.Z - rp.Z), th);
+            for (int k = first; k < first + count; k++) Log[k].T = tr;
+            if (i == _nodes.Count - 1) { T = tr.T; Theta = tr.Theta; }
+        }
+        foreach (Keyframe k in Keys) k.C = Place(Log[k.I]).Position;
+        if (Log.Count > 0) _lastPos = Apply(Log[^1].T.T, Log[^1].T.Theta, Log[^1].Frame).Position;
     }
 
     /// <summary>Current correction of raw odometry (the robot is sent this).</summary>
@@ -91,12 +187,14 @@ public sealed class Matcher
     {
         T = Vec3.Zero; Theta = 0; Batch.Clear(); RawBatch.Clear(); Runs = 0; Accepted = 0; Last = null;
         Log.Clear(); Keys.Clear(); Path = 0; Loops = 0; LoopTries = 0; _coolS = -1e9;
+        if (Graph is not null) { Graph = new PoseGraph(); _nodes.Clear(); }
     }
 
     /// <summary>The robot was reset: its odometry restarted at the true pose; the map stays.</summary>
     public void Restart()
     {
         T = Vec3.Zero; Theta = 0; Batch.Clear(); RawBatch.Clear(); _lastPos = null;
+        _newSegment = true;
     }
 
     /// <summary>A frame's pose in raw odometry: undoes the correction the robot had already applied.</summary>
@@ -143,6 +241,7 @@ public sealed class Matcher
             Keyframe? k = Keys.Count > 0 ? Keys[^1] : null;
             if (k is null || Path - k.S > 0.8 || Log.Count - 1 - k.I > 75) Keys.Add(new Keyframe(Log.Count - 1, Path) { C = p });
         }
+        if (Graph is not null && frames.Count > 0) AddGraphNode(Log.Count - frames.Count, frames.Count, tr);
     }
 
     /// <summary>Looks for an old keyframe near here, far back along the path, and registers the recent frames to

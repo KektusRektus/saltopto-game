@@ -15,33 +15,38 @@ truth. Missions:
 - **out-and-back-scans**: Patrik's path with a scan spin at every stop (what a careful operator does).
 - **no-scan**: out into the corridor and back without a scan first.
 
-Each variant (the reference matcher, then each improvement switched on) runs every mission. Run (16 seeds per
-mission, about 30 s):
+Each variant (the reference matcher, then each improvement switched on) runs every mission. Run (32 seeds per
+mission, about 2.5 min):
 ```powershell
-$env:SALTOPTO_BENCH=16; dotnet test tests -c Release --filter LocalizationBenchmark --logger "console;verbosity=detailed"
+$env:SALTOPTO_BENCH=32; dotnet test tests -c Release --filter LocalizationBenchmark --logger "console;verbosity=detailed"
 ```
 Without `SALTOPTO_BENCH` the test runs two seeds as a smoke test.
 
-## Results (median over 16 seeds of each run's value; worst z is the worst run)
+## Results (median over 32 seeds of each run's value; worst z is the worst run)
 
 Each variant includes the ones above it.
 
 | variant | mission | max xy cm | final xy cm | max abs z cm | max yaw deg | map p90 cm | worst z cm |
 |---|---|---|---|---|---|---|---|
-| reference matcher | out-and-back | 11.8 | 5.6 | 15.0 | 1.10 | 12.2 | 33.5 |
-| reference matcher | room-laps | 10.4 | 8.6 | 11.3 | 1.67 | 9.2 | 49.9 |
-| reference matcher | out-and-back-scans | 12.0 | 3.4 | 15.0 | 1.75 | 11.4 | 47.0 |
-| reference matcher | no-scan | 7.7 | 4.3 | 8.6 | 0.55 | 9.6 | 25.7 |
-| + stance floor | out-and-back | 11.8 | 3.6 | 8.2 | 1.06 | 10.2 | 16.6 |
-| + stance floor | room-laps | 10.0 | 7.5 | 6.0 | 1.71 | 6.6 | 10.7 |
-| + stance floor | out-and-back-scans | 12.3 | 2.2 | 7.7 | 1.64 | 9.8 | 12.0 |
-| + stance floor | no-scan | 7.3 | 2.9 | 3.9 | 0.39 | 9.4 | 7.7 |
-| + spin scan | out-and-back | 12.1 | 5.3 | 6.8 | 1.23 | 10.2 | 11.8 |
-| + spin scan | room-laps | 8.2 | 6.5 | 4.3 | 1.54 | 7.0 | 11.9 |
-| + spin scan | out-and-back-scans | 12.0 | **0.3** | 7.9 | 1.86 | 10.0 | 12.8 |
-| + spin scan | no-scan | 7.9 | 3.1 | 4.0 | 0.53 | 9.8 | 6.8 |
+| reference matcher | out-and-back | 11.1 | 5.3 | 9.8 | 1.06 | 11.2 | 33.5 |
+| reference matcher | room-laps | 7.8 | 6.4 | 11.1 | 1.43 | 8.8 | 49.9 |
+| reference matcher | out-and-back-scans | 10.5 | 3.4 | 11.5 | 1.75 | 11.0 | 47.0 |
+| reference matcher | no-scan | 7.3 | 4.3 | 5.9 | 0.41 | 9.6 | 25.7 |
+| + stance floor | out-and-back | 9.3 | 4.4 | 8.2 | 1.04 | 9.4 | 17.4 |
+| + stance floor | room-laps | 8.7 | 6.9 | 6.0 | 1.32 | 6.6 | 10.7 |
+| + stance floor | out-and-back-scans | 11.0 | 3.0 | 7.8 | 1.48 | 9.4 | 18.6 |
+| + stance floor | no-scan | 6.4 | 3.1 | 4.5 | 0.39 | 9.4 | 7.7 |
+| + spin scan | out-and-back | 11.9 | 5.6 | 7.3 | 0.95 | 10.0 | 11.8 |
+| + spin scan | room-laps | 8.9 | 6.3 | 4.4 | 1.61 | 6.8 | 13.0 |
+| + spin scan | out-and-back-scans | 10.6 | **0.4** | 7.9 | 1.74 | 10.0 | 16.0 |
+| + spin scan | no-scan | 7.3 | 3.5 | 4.7 | 0.49 | 9.8 | 9.2 |
+| + pose graph | out-and-back | 11.9 | 5.6 | 7.3 | 0.95 | 10.0 | 11.8 |
+| + pose graph | room-laps | 8.9 | 6.3 | 4.4 | 1.61 | 6.8 | 13.0 |
+| + pose graph | out-and-back-scans | 10.6 | 0.3 | 7.9 | 1.58 | **9.4** | 16.0 |
+| + pose graph | no-scan | 7.3 | 3.5 | 4.7 | 0.49 | 9.8 | 9.2 |
 
-Differences of 1-2 cm between variants on missions they do not touch are noise (every change shifts the radio
+Differences of 1-2 cm between variants on missions they do not touch are noise (the medians of 16 and 32 seeds
+differ by that much) (every change shifts the radio
 timing and with it every run).
 
 The reference matcher's worst runs lose the floor: the height estimate jumps by 20 cm or more in one bad landing,
@@ -85,5 +90,33 @@ out-and-back-scans). It does not help where no anchor reaches (the corridor and 
 12 cm) or without spins. Also tried and dropped: registering ordinary batches to the anchors first (end error better
 in room-laps, but no gain in max xy and one height loss of 22 cm).
 
-Next: the pose graph (stances as nodes, hops as edges): when an anchor corrects the robot, the path since the last
-anchor should move with it, so the map behind the robot is fixed too.
+### 3. Pose graph (2026-12-04)
+`Saltopto.Base.Mapping.PoseGraph`: robot poses (x, y, z, yaw) as nodes, measurements as edges, solved by
+Gauss-Newton with preconditioned conjugate gradients (deterministic order). Every recorded batch is a node; the
+edge to the previous node is the relative pose as placed (odometry plus the sequential scan matching), with a
+standard deviation of 4 mm plus 3 % of the distance hopped (yaw: 0.1 degree, 0.5 degree per metre, 1 % of the angle
+turned). The first node is fixed (the robot starts where it was placed). A spin registered to the anchors adds a prior
+(1 cm, 0.3 degree) on its node, and its edge is set back to the pose before the spin began: the jump the anchors
+made is new evidence, which the solve spreads back along the path since the last anchor, and the map is rebuilt
+from the moved frames. A loop closure becomes an edge between the old keyframe's node and the current one instead
+of the reference's spreading along the path. Other sensors can later add their own edges. Switch:
+`BaseStationParams.PoseGraph`.
+
+Effect: only where anchors are, which in the benchmark is the start room: on out-and-back-scans the map p90 goes
+from 10.0 to 9.4 cm and the yaw error from 1.74 to 1.58 degrees; other missions have nothing to anchor and are
+unchanged. In a test where the drift grows over 6 s between two spins, the frames in the middle of the drift end
+up within 3 cm (`SpinScanTests`). Spreading is a guess at where the drift happened (evenly by the odometry
+uncertainty), so single runs can get worse in places.
+
+Two details found on the way: the edge must hold the pose from *before* the spin (not after its per-batch
+registrations), or the graph agrees with the jump and moves nothing; and skipping per-batch registration during a
+spin made the map better (p90 8.6 cm) but the robot's pose worse (max xy 14 cm), so it stays on.
+
+Cost: solving is quick, rebuilding the map from every frame takes about 0.3 ms per frame (0.3 s for 1000 frames, a
+minute of driving): the game stalls that long after an anchored spin, like after the reference's loop closures.
+Open: rebuild in the background or only the chunks that moved.
+
+Where the xy error is still left: in places no anchor reaches (corridors: nothing pins the corridor axis; the next
+room until it has a trusted spin), max xy stays about 10-12 cm. Ideas for later: a wider sensor or a second one
+(DESIGN: mixed sensor suites), spins at corridor ends, landing-foot constraints in the graph (the foot does not slide
+while standing), and lower odometry drift.

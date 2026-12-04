@@ -18,28 +18,42 @@ public class SpinScanTests
     /// <summary>The robot stands at the spawn of bunker 7, spins once, stands, then turns <paramref name="secondTurns"/>
     /// and stands again. From the second spin on its estimate is off by <paramref name="offset"/> (drift collected
     /// on the way, as if it had hopped around and come back).</summary>
-    private static (List<TofPacket> Packets, Hopper Robot) TwoSpins(Vec3 offset, double secondTurns)
+    private static (List<TofPacket> Packets, Hopper Robot) TwoSpins(Vec3 offset, double secondTurns) =>
+        TwoSpins(offset, secondTurns, 0, out _);
+
+    /// <param name="ramp">Seconds of standing between the spins over which the offset grows from zero (a slow drift).</param>
+    /// <param name="truth">True position per frame sequence.</param>
+    private static (List<TofPacket> Packets, Hopper Robot) TwoSpins(Vec3 offset, double secondTurns, double ramp,
+        out Dictionary<int, Vec3> truth)
     {
         BunkerLevel level = BunkerGenerator.Generate(7);
         var world = new World(level.Terrain);
         Hopper h = world.AddHopper(new HopperParams(), new Rng(4242), level.Spawn, tofRng: new Rng(5150));
         var packets = new List<TofPacket>();
-        bool shifted = false;
+        var tr = new Dictionary<int, Vec3>();
+        double share = 0;
         world.TofFrameReady += (_, f) =>
         {
+            tr[f.Sequence] = f.TruePosition;
             TofPacket p = f.ToPacket(h.ResetCount, null, h.Firmware.Estimator.StanceFoot);
-            packets.Add(shifted ? Shifted(p, offset) : p);
+            packets.Add(share > 0 ? Shifted(p, offset * share) : p);
         };
         world.Run(1);
         h.Input.YawRate = 1.5;
         world.Run(2 * Math.PI / 1.5);
         h.Input.YawRate = 0;
         world.Run(1.5);
-        shifted = true;
+        for (double t = 0; t < ramp; t += World.Dt)
+        {
+            share = t / ramp;
+            world.Step();
+        }
+        share = 1;
         h.Input.YawRate = 1.5;
         world.Run(secondTurns * 2 * Math.PI / 1.5);
         h.Input.YawRate = 0;
         world.Run(4);
+        truth = tr;
         return (packets, h);
     }
 
@@ -87,6 +101,34 @@ public class SpinScanTests
         Assert.Equal(0, bs.Matcher.SpinRuns); // the first spin had nothing to register to, the half turn is too short
         Assert.Empty(bs.PendingSpin);
         Assert.Equal(packets.Count - packets.Count % bs.Params.Batch, bs.Matcher.Log.Count);
+    }
+
+    [Fact]
+    public void With_the_pose_graph_an_anchored_spin_also_fixes_the_path_behind_it()
+    {
+        // drift grows over 6 s of standing between the spins; the second spin is anchored to the first
+        var (packets, _) = TwoSpins(new Vec3(0.09, -0.07, 0), 1, 6, out var truth);
+        double MidError(BaseStation bs)
+        {
+            // frames from the middle of the drift, as the map now places them
+            double t0 = packets[0].Time;
+            var errs = new List<double>();
+            foreach (Matcher.LogEntry e in bs.Matcher.Log)
+            {
+                double t = e.Frame.Time - t0;
+                if (t < 1 + 2 * Math.PI / 1.5 + 1.5 + 2 || t > 1 + 2 * Math.PI / 1.5 + 1.5 + 4) continue;
+                PlacedFrame g = Matcher.Place(e);
+                Vec3 p = truth[e.Frame.Sequence];
+                errs.Add(MathUtil.Hypot(g.Position.X - p.X, g.Position.Y - p.Y));
+            }
+            errs.Sort();
+            return errs[errs.Count / 2];
+        }
+        BaseStation spin = Feed(packets, new BaseStationParams { StanceFloor = true, SpinScan = true });
+        BaseStation graph = Feed(packets, new BaseStationParams { StanceFloor = true, SpinScan = true, PoseGraph = true });
+        Assert.Equal(1, graph.Matcher.GraphSolves);
+        Assert.True(MidError(graph) < 0.6 * MidError(spin), $"graph {MidError(graph):F3} m, without {MidError(spin):F3} m");
+        Assert.True(MidError(graph) < 0.03, $"graph {MidError(graph):F3} m");
     }
 
     [Fact]

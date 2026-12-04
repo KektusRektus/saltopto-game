@@ -118,7 +118,7 @@ public partial class HopperDebugView : Node3D
         // radio to the way in, where the operator's base station sits; the base maps from packets only and its
         // correction goes back over the same radio
         _link = _world.FitRadio(_hopper, new LinkParams(), new Rng(LinkRngSeed), _level.Base);
-        _station = new BaseStation(new BaseStationParams { DisplayEveryBatches = 1, StanceFloor = true, SpinScan = true }, MapBounds.Bunker);
+        _station = new BaseStation(new BaseStationParams { DisplayEveryBatches = 1, StanceFloor = true, SpinScan = true, PoseGraph = true }, MapBounds.Bunker);
         _link.Delivered = _station.Receive;
         _link.CorrectionSource = () => _station.Correction;
         _mapView?.Attach(_station);

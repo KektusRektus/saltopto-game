@@ -97,7 +97,7 @@ public sealed class BaseStation
         NewNav();
         Matcher.Reset();
         _spin.Clear(); _spinFix.Clear();
-        Anchors = null; AnchorScans = 0;
+        Anchors = null; AnchorScans = 0; _anchorNodes.Clear();
         MapGeneration++;
         _clearChunks = true; _chunkUpdates.Clear(); DisplayPoints = null; DisplaySerial++;
     }
@@ -156,6 +156,7 @@ public sealed class BaseStation
         m.Batch.Add(fc);
         if (m.Batch.Count < _p.Batch) return;
 
+        MapCorrection before = m.Correction;
         List<PlacedFrame> fix = m.Register(Nav, new List<PlacedFrame>(m.Batch));
         if (_p.StanceFloor) fix = StanceFloorFix(fix);
         if (_p.FrameZ) fix = fix.ConvertAll(x => Matcher.RefineZ(Nav, x, -1));
@@ -168,6 +169,7 @@ public sealed class BaseStation
             {
                 // spinning in place (or just stopped): the batch only moved the correction; its frames wait for the
                 // whole turn
+                if (_spin.Count == 0) m.BeginSpin(before);
                 _spin.AddRange(rawB);
                 _spinFix.AddRange(fix);
                 if (_spin.Count >= _p.SpinScanMaxFrames) FlushSpin();
@@ -215,7 +217,7 @@ public sealed class BaseStation
         if (SpinTurn() >= _p.SpinScanMinTurn)
         {
             Anchors ??= new Mapper(Bounds, 0.05, _p.ConeCarving);
-            bool trusted;
+            bool trusted, anchored = false;
             if (AnchorScans == 0)
             {
                 fix = raw.ConvertAll(Matcher.Correct);
@@ -225,6 +227,7 @@ public sealed class BaseStation
             {
                 fix = Matcher.RegisterSpin(Anchors, raw);
                 trusted = Matcher.LastSpinApplied;
+                anchored = trusted;
                 if (!trusted && (Matcher.LastSpin?.Used ?? 0) < 60 && Nav.Count > 0)
                 {
                     // the scan does not overlap any anchor: the map is the best reference there is
@@ -234,24 +237,90 @@ public sealed class BaseStation
             }
             if (_p.StanceFloor) fix = StanceFloorFix(fix);
             if (_p.FrameZ) fix = fix.ConvertAll(x => Matcher.RefineZ(Nav, x, -1));
+            _spin.Clear(); _spinFix.Clear();
+            bool closed = Commit(raw, fix);
             if (trusted)
             {
-                foreach (PlacedFrame x in fix) Anchors.Insert(x.Packet, x.Position, x.Attitude);
+                if (Matcher.Graph is not null) _anchorNodes.Add(Matcher.LastNode);
+                if (closed && Matcher.Graph is not null) RebuildAnchors(); // the frames moved with the graph
+                else foreach (PlacedFrame x in fix) Anchors.Insert(x.Packet, x.Position, x.Attitude);
                 AnchorScans++;
             }
+            if (anchored && Matcher.Graph is not null)
+            {
+                // the spin sits on the anchors: hold it there and let the path since the last anchor follow
+                Matcher.AnchorLast(new PoseSigma(_p.AnchorSigmaXy, _p.AnchorSigmaXy, _p.AnchorSigmaYaw));
+                ApplyGraph();
+            }
+            return;
         }
-        else fix = new List<PlacedFrame>(_spinFix);
+        fix = new List<PlacedFrame>(_spinFix);
         _spin.Clear(); _spinFix.Clear();
         Commit(raw, fix);
     }
 
-    /// <summary>Loop closure check, then insert and record. Reference: the tail of <c>base_receive</c>.</summary>
-    private void Commit(List<TofPacket> rawB, List<PlacedFrame> fix)
+    private readonly List<int> _anchorNodes = new();
+
+    /// <summary>Solves the pose graph and rebuilds the maps from the moved frames.</summary>
+    private void ApplyGraph()
+    {
+        Matcher.OptimizeGraph();
+        RebuildMaps();
+        MapRebuilt?.Invoke();
+        BatchDone(true);
+    }
+
+    private void RebuildMaps()
+    {
+        var map = NewMap();
+        foreach (Matcher.LogEntry e in Matcher.Log)
+        {
+            PlacedFrame g = Matcher.Place(e);
+            map.Insert(g.Packet, g.Position, g.Attitude);
+        }
+        Map = map;
+        MapGeneration++;
+        NewNav();
+        if (NavMap is not null)
+            foreach (Matcher.LogEntry e in Matcher.Log)
+            {
+                PlacedFrame g = Matcher.Place(e);
+                NavMap.Insert(g.Packet, g.Position, g.Attitude);
+            }
+        RebuildAnchors();
+    }
+
+    /// <summary>The anchor map from the anchor spins at their current placement (graph mode).</summary>
+    private void RebuildAnchors()
+    {
+        if (Anchors is null || Matcher.Graph is null) return;
+        var a = new Mapper(Bounds, 0.05, _p.ConeCarving);
+        foreach (int node in _anchorNodes)
+        {
+            var (first, count) = Matcher.NodeFrames(node);
+            for (int k = first; k < first + count; k++)
+            {
+                PlacedFrame g = Matcher.Place(Matcher.Log[k]);
+                a.Insert(g.Packet, g.Position, g.Attitude);
+            }
+        }
+        Anchors = a;
+    }
+
+    /// <summary>Loop closure check, then insert and record; true if a loop closed (the maps were rebuilt).
+    /// Reference: the tail of <c>base_receive</c>.</summary>
+    private bool Commit(List<TofPacket> rawB, List<PlacedFrame> fix)
     {
         Matcher m = Matcher;
         if (_p.LoopClose && m.TryLoop(fix) is MatchResult lr)
         {
             m.Record(rawB, fix);
+            if (m.Graph is not null)
+            {
+                m.AddLoopEdge(lr);
+                ApplyGraph();
+                return true;
+            }
             Map = m.CloseLoop(lr);
             MapGeneration++;
             NewNav();
@@ -263,10 +332,11 @@ public sealed class BaseStation
                 }
             MapRebuilt?.Invoke();
             BatchDone(true);
-            return;
+            return true;
         }
         foreach (PlacedFrame x in fix) MapInsert(x);
         m.Record(rawB, fix);
         BatchDone(false);
+        return false;
     }
 }

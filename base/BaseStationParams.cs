@@ -49,6 +49,13 @@ public sealed record BaseStationParams
     public double SpinScanMaxRotation { get; init; } = 6 * MathUtil.Deg;
     /// <summary>Minimum information (smallest eigenvalue of x, y, yaw) for a spin scan to move the pose at all.</summary>
     public double SpinScanMinInformation { get; init; } = 100;
+    /// <summary>Pose graph: every batch is a node tied to the next by odometry; anchored spins and loop closures
+    /// add constraints, and solving the graph moves the whole path (and rebuilds the map) instead of the reference's
+    /// spreading of a loop correction along the path. Not in the reference (docs/LOCALIZATION.md); off by default.</summary>
+    public bool PoseGraph { get; init; }
+    /// <summary>How firmly a spin registered to the anchors holds its node [m, m, rad].</summary>
+    public double AnchorSigmaXy { get; init; } = 0.01;
+    public double AnchorSigmaYaw { get; init; } = 0.3 * MathUtil.Deg;
     /// <summary>Height of the foot point the robot reports above the floor it stands on [m].</summary>
     public double FootSole { get; init; }
 
