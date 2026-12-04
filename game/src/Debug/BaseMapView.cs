@@ -20,6 +20,7 @@ public partial class BaseMapView : Node3D
     private BaseStation _station;
     private int _serial = -1;
     private readonly MeshInstance3D _points;
+    private readonly MeshInstance3D _pending;
     private readonly Node3D _surfaceRoot;
     private readonly Node3D _ghost;
     private readonly Dictionary<int, MeshInstance3D> _chunks = new();
@@ -40,6 +41,7 @@ public partial class BaseMapView : Node3D
         Name = "BaseMap";
         _points = new MeshInstance3D { Name = "Points", MaterialOverride = _pointMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _surfaceRoot = new Node3D { Name = "Surface" };
+        _pending = new MeshInstance3D { Name = "PendingSpin", MaterialOverride = _pointMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _ghost = BuildGhost();
     }
 
@@ -65,6 +67,7 @@ public partial class BaseMapView : Node3D
     {
         AddChild(_points);
         AddChild(_surfaceRoot);
+        AddChild(_pending);
         AddChild(_ghost);
         ApplyMode();
     }
@@ -77,6 +80,7 @@ public partial class BaseMapView : Node3D
         foreach (MeshInstance3D m in _chunks.Values) m.QueueFree();
         _chunks.Clear();
         _points.Mesh = null;
+        _pending.Mesh = null;
         _ghost.Visible = false;
     }
 
@@ -96,6 +100,7 @@ public partial class BaseMapView : Node3D
     {
         _points.Visible = Shown is Mode.Points or Mode.Both;
         _surfaceRoot.Visible = Shown is Mode.Surface or Mode.Both;
+        _pending.Visible = Shown != Mode.Off;
     }
 
     /// <summary>Height colour: dark blue on the floor to pale yellow 2 m up (a common lidar palette).</summary>
@@ -118,6 +123,28 @@ public partial class BaseMapView : Node3D
         float floor = (float)(_station.Map.FloorZ ?? 0);
         UpdatePoints(floor);
         UpdateSurface(floor);
+        UpdatePending();
+    }
+
+    /// <summary>A spin scan in progress (not in the map until the whole turn is registered): orange points.</summary>
+    private void UpdatePending()
+    {
+        IReadOnlyList<PlacedFrame> frames = _station.PendingSpin;
+        if (frames.Count == 0) { _pending.Mesh = null; return; }
+        var verts = new List<Vector3>();
+        foreach (PlacedFrame f in frames)
+            foreach (var (pt, _) in Mapper.FramePoints(f.Packet, f.Position, f.Attitude))
+                verts.Add(SimConvert.ToGodot(pt));
+        if (verts.Count == 0) { _pending.Mesh = null; return; }
+        var colors = new Color[verts.Count];
+        System.Array.Fill(colors, new Color(1f, 0.55f, 0.15f));
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = verts.ToArray();
+        arrays[(int)Mesh.ArrayType.Color] = colors;
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Points, arrays);
+        _pending.Mesh = mesh;
     }
 
     private void UpdatePoints(float floor)

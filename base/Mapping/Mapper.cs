@@ -483,10 +483,12 @@ public sealed class Mapper
     /// <summary>
     /// Height of the floor around <paramref name="p"/>: occupied cells within <paramref name="radius"/> horizontally
     /// and <paramref name="reach"/> vertically, the densest 2 cm height band (a floor is many cells at one height,
-    /// a wall spreads over all heights), refined to the median of the cells within 3 cm of it. Null with fewer than
-    /// <paramref name="minCells"/> cells in that band. Read-only: touches no cache. Not in the reference.
+    /// a wall spreads over all heights), refined to the median of the cells within 3 cm of it. With
+    /// <paramref name="prior"/> &gt; 0 a band's count is weighted by a Gaussian of its distance from p.Z: next to a
+    /// crate, the floor near the estimate beats the crate's denser top 30 cm up. Null with fewer than
+    /// <paramref name="minCells"/> cells in the chosen band. Read-only: touches no cache. Not in the reference.
     /// </summary>
-    public double? FloorAround(Vec3 p, double radius, double reach, int minCells = 4)
+    public double? FloorAround(Vec3 p, double radius, double reach, int minCells = 4, double prior = 0)
     {
         var c = CoarseIjk(p);
         long rxy = (long)Math.Ceiling(radius / CoarseCell), rz = (long)Math.Ceiling(reach / CoarseCell);
@@ -510,9 +512,15 @@ public sealed class Mapper
         int nb = (int)Math.Ceiling(2 * reach / Band) + 1;
         var hist = new int[nb];
         foreach (double z in zs) hist[Math.Clamp((int)Math.Floor((z - (p.Z - reach)) / Band), 0, nb - 1)]++;
-        int best = 0;
-        for (int b = 1; b < nb; b++)
-            if (hist[b] > hist[best]) best = b; // ties: the lower band
+        int best = -1;
+        double bestScore = 0;
+        for (int b = 0; b < nb; b++)
+        {
+            if (hist[b] == 0) continue;
+            double d = -reach + (b + 0.5) * Band;
+            double score = prior > 0 ? hist[b] * Math.Exp(-0.5 * d * d / (prior * prior)) : hist[b];
+            if (score > bestScore) { bestScore = score; best = b; } // ties: the lower band
+        }
         double mid = p.Z - reach + (best + 0.5) * Band;
         var near = new List<double>();
         foreach (double z in zs) if (Math.Abs(z - mid) <= 0.03) near.Add(z);

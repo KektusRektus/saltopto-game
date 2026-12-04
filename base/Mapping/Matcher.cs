@@ -334,6 +334,36 @@ public sealed class Matcher
         Last = res;
         if (!res.Ok) return frames;
         Accepted++;
+        return ApplyResult(res, frames);
+    }
+
+    public int SpinRuns { get; private set; }
+    public int SpinAccepted { get; private set; }
+    public MatchResult? LastSpin { get; private set; }
+    /// <summary>Whether the last spin scan moved the pose (registered with enough information).</summary>
+    public bool LastSpinApplied { get; private set; }
+
+    /// <summary>
+    /// Spin scan: the frames of one spin in place (the robot stood on one spot, so only the gyro's yaw separates
+    /// them), placed with the current correction as one rigid 360 degree scan and registered to the map in full (no
+    /// partial gain). Where a batch sees one wall, the full turn sees the room and pins x, y and yaw. Applied only when
+    /// the scan's information is high in every direction. Not in the reference (docs/LOCALIZATION.md).
+    /// </summary>
+    internal List<PlacedFrame> RegisterSpin(Mapper mapper, List<TofPacket> frames)
+    {
+        var placed = frames.ConvertAll(Correct);
+        SpinRuns++;
+        MatchResult res = Solve(mapper, placed, new[] { 0.40, 0.30, 0.22, 0.16, 0.12, 0.10, 0.08, 0.07, 0.06, 0.06 },
+            _p.SpinScanMaxTranslation, _p.SpinScanMaxRotation, 1, 60, 0.05, -1);
+        LastSpin = res;
+        LastSpinApplied = res.Ok && res.Information >= _p.SpinScanMinInformation;
+        if (!LastSpinApplied) return placed;
+        SpinAccepted++;
+        return ApplyResult(res, placed);
+    }
+
+    private List<PlacedFrame> ApplyResult(MatchResult res, List<PlacedFrame> frames)
+    {
         Vec3 cen = res.Centroid, dt = res.Dt;
         double c = Math.Cos(res.Dth), s = Math.Sin(res.Dth);
         Vec3 Tf(Vec3 p) => new(cen.X + c * (p.X - cen.X) - s * (p.Y - cen.Y) + dt.X, cen.Y + s * (p.X - cen.X) + c * (p.Y - cen.Y) + dt.Y, p.Z + dt.Z);

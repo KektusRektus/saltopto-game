@@ -63,6 +63,14 @@ public static class LocalizationScenario
             new ScenarioStep.GoTo(-1.0, -0.9), new ScenarioStep.GoTo(-1.0, 1.1), new ScenarioStep.GoTo(0.5, 1.1),
             new ScenarioStep.GoTo(0.5, -0.9), new ScenarioStep.GoTo(-1.0, -0.9), new ScenarioStep.GoTo(0, 0),
         }),
+        // Patrik's path again, with a scan spin at every stop (what a careful operator does)
+        ("out-and-back-scans", new ScenarioStep[]
+        {
+            new ScenarioStep.Spin(), new ScenarioStep.GoTo(0, 1.0), new ScenarioStep.GoTo(0.6, 1.2), new ScenarioStep.Spin(),
+            new ScenarioStep.GoTo(0, 0), new ScenarioStep.GoTo(-0.4, 2.4), new ScenarioStep.Spin(), new ScenarioStep.GoTo(-0.4, 3.8),
+            new ScenarioStep.Spin(), new ScenarioStep.GoTo(-0.4, 2.4), new ScenarioStep.Spin(), new ScenarioStep.GoTo(0, 1.0),
+            new ScenarioStep.GoTo(0, 0), new ScenarioStep.Spin(),
+        }),
         // no scan spin first: the map starts from what the first hops see
         ("no-scan", new ScenarioStep[]
         {

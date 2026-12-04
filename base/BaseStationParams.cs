@@ -32,6 +32,23 @@ public sealed record BaseStationParams
     public double StanceFloorRadius { get; init; } = 0.25;
     /// <summary>Largest height error the stance floor fix corrects [m].</summary>
     public double StanceFloorReach { get; init; } = 0.4;
+    /// <summary>How much nearer floors are preferred: a height band's cell count is weighted by a Gaussian of this
+    /// width around the current estimate [m].</summary>
+    public double StanceFloorPrior { get; init; } = 0.12;
+    /// <summary>Spin scan: the frames of a spin in place are held back, registered to the map as one 360 degree scan
+    /// and only then inserted. Not in the reference (docs/LOCALIZATION.md); off by default.</summary>
+    public bool SpinScan { get; init; }
+    /// <summary>Gyro rate above which a standing robot counts as spinning [rad/s].</summary>
+    public double SpinScanMinRate { get; init; } = 0.5;
+    /// <summary>A spin that turned less than this is inserted frame batch by batch as usual [rad].</summary>
+    public double SpinScanMinTurn { get; init; } = 300 * MathUtil.Deg;
+    /// <summary>A longer spin is registered in parts (96 frames: 6.4 s at 15 Hz, 1.5 turns at 1.5 rad/s).</summary>
+    public int SpinScanMaxFrames { get; init; } = 96;
+    /// <summary>Largest correction a spin scan may make [m, rad].</summary>
+    public double SpinScanMaxTranslation { get; init; } = 0.3;
+    public double SpinScanMaxRotation { get; init; } = 6 * MathUtil.Deg;
+    /// <summary>Minimum information (smallest eigenvalue of x, y, yaw) for a spin scan to move the pose at all.</summary>
+    public double SpinScanMinInformation { get; init; } = 100;
     /// <summary>Height of the foot point the robot reports above the floor it stands on [m].</summary>
     public double FootSole { get; init; }
 

@@ -96,6 +96,8 @@ public sealed class BaseStation
         Map = NewMap();
         NewNav();
         Matcher.Reset();
+        _spin.Clear(); _spinFix.Clear();
+        Anchors = null; AnchorScans = 0;
         MapGeneration++;
         _clearChunks = true; _chunkUpdates.Clear(); DisplayPoints = null; DisplaySerial++;
     }
@@ -120,7 +122,7 @@ public sealed class BaseStation
             // the foot offset is in the robot's own estimate frame: turn it by the yaw the base added
             double dy = x.Attitude.Yaw - x.Packet.EstimatedAttitude.Yaw, c = Math.Cos(dy), s = Math.Sin(dy);
             var foot = new Vec3(x.Position.X + c * o.X - s * o.Y, x.Position.Y + s * o.X + c * o.Y, x.Position.Z + o.Z - _p.FootSole);
-            if (Nav.FloorAround(foot, _p.StanceFloorRadius, _p.StanceFloorReach) is double fz) gaps.Add(fz - foot.Z);
+            if (Nav.FloorAround(foot, _p.StanceFloorRadius, _p.StanceFloorReach, prior: _p.StanceFloorPrior) is double fz) gaps.Add(fz - foot.Z);
         }
         if (gaps.Count < 2) return fix;
         gaps.Sort();
@@ -144,6 +146,7 @@ public sealed class BaseStation
         }
         if (frame.ResetCount != m.ResetCount)
         {
+            if (_spin.Count > 0) FlushSpin(); // those frames belong to the old odometry
             if (m.ResetCount is not null) m.Restart(); // the robot was reset: its estimate restarted at the truth
             m.ResetCount = frame.ResetCount;
         }
@@ -158,6 +161,94 @@ public sealed class BaseStation
         if (_p.FrameZ) fix = fix.ConvertAll(x => Matcher.RefineZ(Nav, x, -1));
         var rawB = new List<TofPacket>(m.RawBatch);
         m.Batch.Clear(); m.RawBatch.Clear();
+        if (_p.SpinScan)
+        {
+            bool spinning = rawB.Exists(f => f.StanceFoot is not null && f.GyroRate > _p.SpinScanMinRate);
+            if (spinning || (_spin.Count > 0 && rawB.Exists(f => f.StanceFoot is not null) && _spin.Count < _p.SpinScanMaxFrames / 2))
+            {
+                // spinning in place (or just stopped): the batch only moved the correction; its frames wait for the
+                // whole turn
+                _spin.AddRange(rawB);
+                _spinFix.AddRange(fix);
+                if (_spin.Count >= _p.SpinScanMaxFrames) FlushSpin();
+                else BatchDone(false);
+                return;
+            }
+            if (_spin.Count > 0) FlushSpin();
+        }
+        Commit(rawB, fix);
+    }
+
+    private readonly List<TofPacket> _spin = new();
+    private readonly List<PlacedFrame> _spinFix = new();
+
+    /// <summary>Frames of the current spin not yet in the map (a preview until the turn is registered).</summary>
+    public IReadOnlyList<PlacedFrame> PendingSpin => _spinFix;
+
+    /// <summary>How far the held-back frames turned [rad] (the robot's own yaw, unwrapped).</summary>
+    private double SpinTurn()
+    {
+        double turn = 0;
+        for (int i = 1; i < _spin.Count; i++)
+        {
+            double d = _spin[i].EstimatedAttitude.Yaw - _spin[i - 1].EstimatedAttitude.Yaw;
+            d -= 2 * Math.PI * Math.Round(d / (2 * Math.PI));
+            turn += d;
+        }
+        return Math.Abs(turn);
+    }
+
+    /// <summary>
+    /// Spin scans the base station trusts: the first one, and every later one that registered to them with enough
+    /// information (or, where they do not reach, to the map). Spins register here first: unlike the map, which
+    /// every frame updates and a drifting robot slowly redraws, these are never overwritten. Patrik's idea: overlapping
+    /// scans snap together. Not in the reference (docs/LOCALIZATION.md).
+    /// </summary>
+    public Mapper? Anchors { get; private set; }
+    public int AnchorScans { get; private set; }
+
+    /// <summary>Registers the held-back spin as one scan and inserts it; a short turn goes in batch by batch.</summary>
+    private void FlushSpin()
+    {
+        var raw = new List<TofPacket>(_spin);
+        List<PlacedFrame> fix;
+        if (SpinTurn() >= _p.SpinScanMinTurn)
+        {
+            Anchors ??= new Mapper(Bounds, 0.05, _p.ConeCarving);
+            bool trusted;
+            if (AnchorScans == 0)
+            {
+                fix = raw.ConvertAll(Matcher.Correct);
+                trusted = true;
+            }
+            else
+            {
+                fix = Matcher.RegisterSpin(Anchors, raw);
+                trusted = Matcher.LastSpinApplied;
+                if (!trusted && (Matcher.LastSpin?.Used ?? 0) < 60 && Nav.Count > 0)
+                {
+                    // the scan does not overlap any anchor: the map is the best reference there is
+                    fix = Matcher.RegisterSpin(Nav, raw);
+                    trusted = Matcher.LastSpinApplied;
+                }
+            }
+            if (_p.StanceFloor) fix = StanceFloorFix(fix);
+            if (_p.FrameZ) fix = fix.ConvertAll(x => Matcher.RefineZ(Nav, x, -1));
+            if (trusted)
+            {
+                foreach (PlacedFrame x in fix) Anchors.Insert(x.Packet, x.Position, x.Attitude);
+                AnchorScans++;
+            }
+        }
+        else fix = new List<PlacedFrame>(_spinFix);
+        _spin.Clear(); _spinFix.Clear();
+        Commit(raw, fix);
+    }
+
+    /// <summary>Loop closure check, then insert and record. Reference: the tail of <c>base_receive</c>.</summary>
+    private void Commit(List<TofPacket> rawB, List<PlacedFrame> fix)
+    {
+        Matcher m = Matcher;
         if (_p.LoopClose && m.TryLoop(fix) is MatchResult lr)
         {
             m.Record(rawB, fix);
