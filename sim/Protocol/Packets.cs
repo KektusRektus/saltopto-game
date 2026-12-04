@@ -50,6 +50,9 @@ public sealed class TofPacket : Packet
     public required int ResetCount { get; init; }
     /// <summary>The base station's correction the robot had applied to its estimate, if any.</summary>
     public required MapCorrection? AppliedCorrection { get; init; }
+    /// <summary>In stance: where the robot believes its foot is, relative to <see cref="EstimatedPosition"/> (leg
+    /// encoder and attitude, the foot pinned at touchdown) [m]. Null in flight. Not in the reference.</summary>
+    public Vec3? StanceFoot { get; init; }
 
     /// <summary>Header (pose, time) 36 bytes, a status byte per zone and 5 bytes per target. Reference: <c>Link.push</c>.</summary>
     public override int Bytes
@@ -58,6 +61,7 @@ public sealed class TofPacket : Packet
         {
             int b = 36 + Zones * Zones;
             for (int k = 0; k < Zones * Zones; k++) b += 5 * TargetCount[k];
+            if (StanceFoot is not null) b += 13; // a flag byte and three floats
             return b;
         }
     }

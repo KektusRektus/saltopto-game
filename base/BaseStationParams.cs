@@ -24,6 +24,17 @@ public sealed record BaseStationParams
     /// <summary>Per-frame floor height refinement.</summary>
     public bool FrameZ { get; init; } = true;
 
+    /// <summary>Stance floor fix: while standing, the robot's foot rests on the floor, so the floor the map shows
+    /// under the foot sets the height (within <see cref="StanceFloorReach"/>, far beyond the registration's 12 cm).
+    /// Not in the reference (docs/LOCALIZATION.md); off by default so the golden tests stay the reference's.</summary>
+    public bool StanceFloor { get; init; }
+    /// <summary>Horizontal radius around the foot searched for floor cells [m].</summary>
+    public double StanceFloorRadius { get; init; } = 0.25;
+    /// <summary>Largest height error the stance floor fix corrects [m].</summary>
+    public double StanceFloorReach { get; init; } = 0.4;
+    /// <summary>Height of the foot point the robot reports above the floor it stands on [m].</summary>
+    public double FootSole { get; init; }
+
     /// <summary>Loop closure: back within <see cref="LoopRadius"/> of a spot passed <see cref="LoopGap"/> metres of path ago.</summary>
     public bool LoopClose { get; init; } = true;
     public double LoopGap { get; init; } = 6;

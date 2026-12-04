@@ -36,6 +36,8 @@ public sealed class Estimator
     public Vec3 Gyro { get; private set; }
     /// <summary>Height of the foot at the last touchdown [m].</summary>
     public double LastFootZ { get; private set; }
+    /// <summary>In stance: the pinned foot relative to <see cref="Position"/> [m]; null in flight.</summary>
+    public Vec3? StanceFoot => _foot is { } f ? f - Position : null;
     /// <summary>Accelerometer clipped readings so far, and whether it happened in this hop.</summary>
     public int ClipCount { get; private set; }
     public bool ClippedThisHop { get; private set; }

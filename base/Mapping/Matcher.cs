@@ -125,6 +125,9 @@ public sealed class Matcher
 
     public PlacedFrame Correct(TofPacket f) => Apply(T, Theta, f);
 
+    /// <summary>Moves the correction up by <paramref name="dz"/> (the stance floor fix). Not in the reference.</summary>
+    internal void ShiftZ(double dz) => T = new Vec3(T.X, T.Y, T.Z + dz);
+
     /// <summary>Records the batch as inserted (with the final transform) and maintains keyframes.</summary>
     internal void Record(List<TofPacket> frames, List<PlacedFrame>? placed)
     {

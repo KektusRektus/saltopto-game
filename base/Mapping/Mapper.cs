@@ -480,6 +480,46 @@ public sealed class Mapper
 
     /// <summary>Local plane normal at a cell from its neighbours (PCA), cached for 90 frames (30 in fine mode); null
     /// if not planar. Reference: <c>normalAt(s)</c>.</summary>
+    /// <summary>
+    /// Height of the floor around <paramref name="p"/>: occupied cells within <paramref name="radius"/> horizontally
+    /// and <paramref name="reach"/> vertically, the densest 2 cm height band (a floor is many cells at one height,
+    /// a wall spreads over all heights), refined to the median of the cells within 3 cm of it. Null with fewer than
+    /// <paramref name="minCells"/> cells in that band. Read-only: touches no cache. Not in the reference.
+    /// </summary>
+    public double? FloorAround(Vec3 p, double radius, double reach, int minCells = 4)
+    {
+        var c = CoarseIjk(p);
+        long rxy = (long)Math.Ceiling(radius / CoarseCell), rz = (long)Math.Ceiling(reach / CoarseCell);
+        var zs = new List<double>();
+        for (long dk = -rz; dk <= rz; dk++)
+            for (long dj = -rxy; dj <= rxy; dj++)
+                for (long di = -rxy; di <= rxy; di++)
+                {
+                    if (!_coarse.TryGetValue(CoarseKey(c.I + di, c.J + dj, c.K + dk), out var cl)) continue;
+                    foreach (int s in cl)
+                    {
+                        if (_l[s] <= Iso) continue;
+                        Vec3 q = Position(s);
+                        if (Math.Abs(q.Z - p.Z) > reach || (q.X - p.X) * (q.X - p.X) + (q.Y - p.Y) * (q.Y - p.Y) > radius * radius) continue;
+                        zs.Add(q.Z);
+                    }
+                }
+        if (zs.Count < minCells) return null;
+        zs.Sort();
+        const double Band = 0.02;
+        int nb = (int)Math.Ceiling(2 * reach / Band) + 1;
+        var hist = new int[nb];
+        foreach (double z in zs) hist[Math.Clamp((int)Math.Floor((z - (p.Z - reach)) / Band), 0, nb - 1)]++;
+        int best = 0;
+        for (int b = 1; b < nb; b++)
+            if (hist[b] > hist[best]) best = b; // ties: the lower band
+        double mid = p.Z - reach + (best + 0.5) * Band;
+        var near = new List<double>();
+        foreach (double z in zs) if (Math.Abs(z - mid) <= 0.03) near.Add(z);
+        if (near.Count < minCells) return null;
+        return near[near.Count / 2];
+    }
+
     public Vec3? NormalAt(int s)
     {
         if (_nrmCache.TryGetValue(s, out var hit) && Frames - hit.Frame < (Fine ? 30 : 90)) return hit.Normal;

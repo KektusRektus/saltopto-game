@@ -42,9 +42,9 @@ public class LocalizationBenchmarkTests
         {
             var ok = g.Where(r => r.Errors.Count > 0).ToList();
             double Med(Func<ScenarioResult, double> f) { var v = ok.Select(f).OrderBy(x => x).ToList(); return v.Count == 0 ? double.NaN : v[v.Count / 2]; }
-            sb.AppendLine(string.Format(ci, "{0}: median of runs: max xy {1:F1} cm, final xy {2:F1} cm, max |z| {3:F1} cm, max yaw {4:F2} deg, map p90 {5:F1} cm; fell {6}/{7}",
+            sb.AppendLine(string.Format(ci, "{0}: median of runs: max xy {1:F1} cm, final xy {2:F1} cm, max |z| {3:F1} cm, max yaw {4:F2} deg, map p90 {5:F1} cm; worst |z| {8:F1} cm; fell {6}/{7}",
                 g.Key, Med(r => r.MaxXy) * 100, Med(r => r.FinalXy) * 100, Med(r => r.MaxZ) * 100, Med(r => r.MaxYaw), Med(r => r.MapP90) * 100,
-                g.Count(r => r.Fallen), g.Count()));
+                g.Count(r => r.Fallen), g.Count(), ok.Count == 0 ? double.NaN : ok.Max(r => r.MaxZ) * 100));
         }
         return sb.ToString();
     }
@@ -57,10 +57,22 @@ public class LocalizationBenchmarkTests
         return results.ToList();
     }
 
-    [Fact]
-    public void LocalizationBenchmark_report()
+    /// <summary>The variants measured: the reference matcher, then each improvement on top (docs/LOCALIZATION.md).</summary>
+    public static TheoryData<string> Variants => new() { "reference", "stance-floor" };
+
+    internal static Saltopto.Base.BaseStationParams Params(string variant) => variant switch
     {
-        List<ScenarioResult> results = RunAll();
+        "reference" => new(),
+        "stance-floor" => new() { StanceFloor = true },
+        _ => throw new ArgumentException(variant),
+    };
+
+    [Theory]
+    [MemberData(nameof(Variants))]
+    public void LocalizationBenchmark_report(string variant)
+    {
+        List<ScenarioResult> results = RunAll(Params(variant));
+        _out.WriteLine(variant);
         _out.WriteLine(Report(results));
         _out.WriteLine(Summary(results));
         Assert.All(results, r => Assert.True(r.StepsDone > 0 || r.Fallen, $"{r.Name} seed {r.Seed}: no step measured"));

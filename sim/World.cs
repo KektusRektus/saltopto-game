@@ -73,7 +73,7 @@ public sealed class World
                 TofFrame f = tof.Capture(Time, new TofPose(h.Position, h.Attitude, h.Velocity, h.AngularVelocity),
                     est.Position, est.Attitude, est.Gyro.Length);
                 TofFrameReady?.Invoke(h, f);
-                h.Radio?.Push(f.ToPacket(h.ResetCount, h.AppliedCorrection));
+                h.Radio?.Push(f.ToPacket(h.ResetCount, h.AppliedCorrection, est.StanceFoot));
             }
             if (h.Radio is { } radio)
             {
