@@ -49,23 +49,26 @@ public class LocalizationBenchmarkTests
         return sb.ToString();
     }
 
-    internal static List<ScenarioResult> RunAll(Saltopto.Base.BaseStationParams? p = null)
+    internal static List<ScenarioResult> RunAll(Saltopto.Base.BaseStationParams? p = null, Saltopto.Sim.Robots.HopperParams? robot = null)
     {
         var jobs = LocalizationScenario.Missions.SelectMany(m => Enumerable.Range(0, Seeds).Select(s => (m.Name, m.Steps, s))).ToList();
         var results = new ScenarioResult[jobs.Count];
-        Parallel.For(0, jobs.Count, i => results[i] = LocalizationScenario.Run(jobs[i].Name, jobs[i].Steps, jobs[i].s, p));
+        Parallel.For(0, jobs.Count, i => results[i] = LocalizationScenario.Run(jobs[i].Name, jobs[i].Steps, jobs[i].s, p, robot));
         return results.ToList();
     }
 
     /// <summary>The variants measured: the reference matcher, then each improvement on top (docs/LOCALIZATION.md).</summary>
-    public static TheoryData<string> Variants => new() { "reference", "stance-floor", "spin-scan", "pose-graph" };
+    public static TheoryData<string> Variants => new() { "reference", "stance-floor", "spin-scan", "pose-graph", "face-target" };
+
+    internal static Saltopto.Sim.Robots.HopperParams? Robot(string variant) =>
+        variant == "face-target" ? new Saltopto.Sim.Robots.HopperParams { AssistFacesTarget = true } : null;
 
     internal static Saltopto.Base.BaseStationParams Params(string variant) => variant switch
     {
         "reference" => new(),
         "stance-floor" => new() { StanceFloor = true },
         "spin-scan" => new() { StanceFloor = true, SpinScan = true },
-        "pose-graph" => new() { StanceFloor = true, SpinScan = true, PoseGraph = true },
+        "pose-graph" or "face-target" => new() { StanceFloor = true, SpinScan = true, PoseGraph = true },
         _ => throw new ArgumentException(variant),
     };
 
@@ -73,7 +76,7 @@ public class LocalizationBenchmarkTests
     [MemberData(nameof(Variants))]
     public void LocalizationBenchmark_report(string variant)
     {
-        List<ScenarioResult> results = RunAll(Params(variant));
+        List<ScenarioResult> results = RunAll(Params(variant), Robot(variant));
         _out.WriteLine(variant);
         _out.WriteLine(Report(results));
         _out.WriteLine(Summary(results));

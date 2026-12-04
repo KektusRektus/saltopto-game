@@ -35,6 +35,8 @@ public sealed record BaseStationParams
     /// <summary>How much nearer floors are preferred: a height band's cell count is weighted by a Gaussian of this
     /// width around the current estimate [m].</summary>
     public double StanceFloorPrior { get; init; } = 0.12;
+    /// <summary>Cells nearer the foot count more: weight by a Gaussian of this width of the horizontal distance [m].</summary>
+    public double StanceFloorSpread { get; init; } = 0.1;
     /// <summary>Spin scan: the frames of a spin in place are held back, registered to the map as one 360 degree scan
     /// and only then inserted. Not in the reference (docs/LOCALIZATION.md); off by default.</summary>
     public bool SpinScan { get; init; }

@@ -124,6 +124,20 @@ public sealed class GoToAssist
             return;
         }
         double yaw = _robot.Firmware.Estimator.Attitude.Yaw, c = Math.Cos(-yaw), sn = Math.Sin(-yaw);
+        if (_robot.Params.AssistFacesTarget)
+        {
+            double ey = Math.Atan2(delta.Y, delta.X) - yaw;
+            ey -= 2 * Math.PI * Math.Round(ey / (2 * Math.PI));
+            double rate = _robot.Params.AssistTurnRate;
+            input.YawRate = MathUtil.Clamp(3 * ey, -rate, rate);
+            if (Math.Abs(ey) > _robot.Params.AssistTurnFirst)
+            {
+                // turn on the spot first: a sideways hop would carry the robot where the sensor has not looked
+                input.Stick = new Vec2(0, 0);
+                input.LeanAuto = Lean = null;
+                return;
+            }
+        }
         input.Stick = new Vec2((c * delta.X - sn * delta.Y) / d, (sn * delta.X + c * delta.Y) / d);
         input.LeanAuto = Lean = _robot.Params.AdaptiveLean ? LeanFor(Math.Min(d, 0.95)) : null;
     }
@@ -134,6 +148,7 @@ public sealed class GoToAssist
         input.Stick = new Vec2(0, 0);
         input.LeanAuto = null;
         Lean = null;
+        if (_robot.Params.AssistFacesTarget) input.YawRate = 0;
     }
 
     private Vec2 EstimatedXY()

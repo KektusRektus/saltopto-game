@@ -147,6 +147,13 @@ public sealed record HopperParams
     public double LeanAcc { get; init; } = 4.0;
     /// <summary>Assists choose the lean for each hop between these limits [rad]. Reference: <c>adaptiveLean, leanMin, leanMax</c>.</summary>
     public bool AdaptiveLean { get; init; } = true;
+    /// <summary>The go-to assist turns the robot to face where it hops, so the forward-looking dToF sees what lies
+    /// ahead (the drift of hopping builds up along the hop direction). Not in the reference (docs/LOCALIZATION.md).</summary>
+    public bool AssistFacesTarget { get; init; }
+    /// <summary>Turn rate limit while facing the target [rad/s].</summary>
+    public double AssistTurnRate { get; init; } = 1.5;
+    /// <summary>Heading error above which the assist turns on the spot before hopping [rad].</summary>
+    public double AssistTurnFirst { get; init; } = 25 * MathUtil.Deg;
     public double LeanMin { get; init; } = 3 * MathUtil.Deg;
     public double LeanMax { get; init; } = 16 * MathUtil.Deg;
     public double ReleaseTolerance { get; init; } = 1.5 * MathUtil.Deg;

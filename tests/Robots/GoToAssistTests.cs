@@ -15,11 +15,11 @@ public class GoToAssistTests
     private readonly ITestOutputHelper _out;
     public GoToAssistTests(ITestOutputHelper output) => _out = output;
 
-    private static (World, Hopper, BunkerLevel) Make(int levelSeed)
+    private static (World, Hopper, BunkerLevel) Make(int levelSeed, HopperParams? p = null)
     {
         BunkerLevel level = BunkerGenerator.Generate(levelSeed);
         var world = new World(level.Terrain);
-        Hopper h = world.AddHopper(new HopperParams(), new Rng(4242), level.Spawn);
+        Hopper h = world.AddHopper(p ?? new HopperParams(), new Rng(4242), level.Spawn);
         world.Run(1);
         return (world, h, level);
     }
@@ -53,6 +53,35 @@ public class GoToAssistTests
         Assert.Null(h.Input.LeanAuto);
         world.Run(2);
         Assert.Equal(GoToState.Arrived, h.Assist.State);
+    }
+
+    [Theory]
+    [InlineData(1.2, 0.0)]
+    [InlineData(-0.8, 1.0)]
+    [InlineData(0.0, -1.0)]
+    public void Facing_the_target_the_robot_turns_first_then_hops_there_looking_ahead(double dx, double dy)
+    {
+        var (world, h, level) = Make(7, new HopperParams { AssistFacesTarget = true });
+        var target = new Vec2(level.Spawn.X + dx, level.Spawn.Y + dy);
+        double want = Math.Atan2(dy, dx);
+        h.Assist.GoTo(target, world.Time);
+        double t0 = world.Time, maxErrWhileHopping = 0;
+        Vec2 start = new(h.Position.X, h.Position.Y);
+        while (h.Assist.State == GoToState.Going && world.Time - t0 < 20)
+        {
+            world.Run(0.02);
+            double ey = h.Attitude.Yaw - want;
+            ey -= 2 * Math.PI * Math.Round(ey / (2 * Math.PI));
+            // once it has moved off the start, it should be looking (roughly) where it hops
+            if (new Vec2(h.Position.X - start.X, h.Position.Y - start.Y).Length > 0.25) maxErrWhileHopping = Math.Max(maxErrWhileHopping, Math.Abs(ey));
+        }
+        double miss = new Vec2(h.Position.X - target.X, h.Position.Y - target.Y).Length;
+        _out.WriteLine($"{h.Assist.State} after {world.Time - t0:F1} s, {miss:F2} m from the target, heading error while hopping up to {maxErrWhileHopping * 180 / Math.PI:F1} deg");
+        Assert.Equal(GoToState.Arrived, h.Assist.State);
+        Assert.True(miss < 0.6, $"stopped {miss} m from the target");
+        Assert.True(maxErrWhileHopping < 30 * MathUtil.Deg, $"heading error {maxErrWhileHopping * 180 / Math.PI:F1} deg");
+        Assert.Equal(0, h.Input.YawRate);
+        Assert.False(h.Fallen);
     }
 
     /// <summary>Regression: the lean is chosen once per hop on the ground. Recomputing it in flight from the shrinking

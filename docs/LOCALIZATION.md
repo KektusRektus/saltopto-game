@@ -13,6 +13,8 @@ truth. Missions:
   the next room and back (Patrik's report).
 - **room-laps**: scan spin, two laps of the start room.
 - **out-and-back-scans**: Patrik's path with a scan spin at every stop (what a careful operator does).
+- **expeditions** / **expeditions-spin**: three trips out through the corridor into the next room and back to the
+  start, without / with a scan spin each time back (Patrik: after several trips the error at home was 10-20 cm).
 - **no-scan**: out into the corridor and back without a scan first.
 
 Each variant (the reference matcher, then each improvement switched on) runs every mission. Run (32 seeds per
@@ -24,26 +26,41 @@ Without `SALTOPTO_BENCH` the test runs two seeds as a smoke test.
 
 ## Results (median over 32 seeds of each run's value; worst z is the worst run)
 
-Each variant includes the ones above it.
+Each variant includes the ones above it. The table is regenerated as a whole after each step (an earlier step's
+numbers move a little when a later step changes something they share, like the stance floor fix).
 
 | variant | mission | max xy cm | final xy cm | max abs z cm | max yaw deg | map p90 cm | worst z cm |
 |---|---|---|---|---|---|---|---|
 | reference matcher | out-and-back | 11.1 | 5.3 | 9.8 | 1.06 | 11.2 | 33.5 |
 | reference matcher | room-laps | 7.8 | 6.4 | 11.1 | 1.43 | 8.8 | 49.9 |
 | reference matcher | out-and-back-scans | 10.5 | 3.4 | 11.5 | 1.75 | 11.0 | 47.0 |
+| reference matcher | expeditions | 15.0 | 8.0 | 23.0 | 1.67 | 16.0 | 61.2 |
+| reference matcher | expeditions-spin | 13.4 | 2.5 | 16.0 | 1.43 | 16.0 | 55.6 |
 | reference matcher | no-scan | 7.3 | 4.3 | 5.9 | 0.41 | 9.6 | 25.7 |
-| + stance floor | out-and-back | 9.3 | 4.4 | 8.2 | 1.04 | 9.4 | 17.4 |
-| + stance floor | room-laps | 8.7 | 6.9 | 6.0 | 1.32 | 6.6 | 10.7 |
-| + stance floor | out-and-back-scans | 11.0 | 3.0 | 7.8 | 1.48 | 9.4 | 18.6 |
-| + stance floor | no-scan | 6.4 | 3.1 | 4.5 | 0.39 | 9.4 | 7.7 |
-| + spin scan | out-and-back | 11.9 | 5.6 | 7.3 | 0.95 | 10.0 | 11.8 |
-| + spin scan | room-laps | 8.9 | 6.3 | 4.4 | 1.61 | 6.8 | 13.0 |
-| + spin scan | out-and-back-scans | 10.6 | **0.4** | 7.9 | 1.74 | 10.0 | 16.0 |
-| + spin scan | no-scan | 7.3 | 3.5 | 4.7 | 0.49 | 9.8 | 9.2 |
-| + pose graph | out-and-back | 11.9 | 5.6 | 7.3 | 0.95 | 10.0 | 11.8 |
-| + pose graph | room-laps | 8.9 | 6.3 | 4.4 | 1.61 | 6.8 | 13.0 |
-| + pose graph | out-and-back-scans | 10.6 | 0.3 | 7.9 | 1.58 | **9.4** | 16.0 |
-| + pose graph | no-scan | 7.3 | 3.5 | 4.7 | 0.49 | 9.8 | 9.2 |
+| + stance floor | out-and-back | 9.3 | 4.7 | 8.2 | 0.94 | 9.2 | 15.1 |
+| + stance floor | room-laps | 8.2 | 7.0 | 6.2 | 1.54 | 6.6 | 10.7 |
+| + stance floor | out-and-back-scans | 10.6 | 2.4 | 7.8 | 1.53 | 9.2 | 13.7 |
+| + stance floor | expeditions | 15.0 | 10.3 | 6.9 | 1.67 | 11.8 | 16.1 |
+| + stance floor | expeditions-spin | 13.1 | 1.8 | 6.9 | 1.49 | 11.4 | 15.3 |
+| + stance floor | no-scan | 6.5 | 3.1 | 4.6 | 0.38 | 9.4 | 7.7 |
+| + spin scan | out-and-back | 11.8 | 6.1 | 7.6 | 0.97 | 9.8 | 11.8 |
+| + spin scan | room-laps | 7.3 | 6.3 | 4.6 | 1.48 | 6.8 | 13.0 |
+| + spin scan | out-and-back-scans | 11.7 | 0.5 | 7.9 | 1.64 | 10.2 | 15.6 |
+| + spin scan | expeditions | 17.1 | 11.7 | 5.5 | 1.46 | 12.0 | 10.7 |
+| + spin scan | expeditions-spin | 13.3 | 0.4 | 5.6 | 1.45 | 11.4 | 9.5 |
+| + spin scan | no-scan | 7.3 | 3.5 | 5.0 | 0.46 | 9.8 | 9.2 |
+| + pose graph | out-and-back | 11.8 | 6.1 | 7.6 | 0.97 | 9.8 | 11.8 |
+| + pose graph | room-laps | 7.3 | 6.3 | 4.6 | 1.48 | 6.8 | 13.0 |
+| + pose graph | out-and-back-scans | 10.9 | 0.6 | 7.9 | 1.61 | 9.2 | 15.6 |
+| + pose graph | expeditions | 17.1 | 11.7 | 5.5 | 1.46 | 12.0 | 10.7 |
+| + pose graph | expeditions-spin | 13.0 | 0.6 | 5.5 | 1.38 | 11.2 | 13.1 |
+| + pose graph | no-scan | 7.3 | 3.5 | 5.0 | 0.46 | 9.8 | 9.2 |
+| + assist faces the target | out-and-back | 9.8 | 2.8 | 4.6 | 1.26 | 8.2 | 11.6 |
+| + assist faces the target | room-laps | 6.4 | 2.0 | 3.8 | 1.14 | 4.0 | 12.0 |
+| + assist faces the target | out-and-back-scans | 8.0 | 0.4 | 4.7 | 1.31 | 8.2 | 16.1 |
+| + assist faces the target | expeditions | 13.9 | 7.1 | 6.1 | 1.64 | 11.4 | 12.2 |
+| + assist faces the target | expeditions-spin | 12.4 | 0.9 | 7.5 | 1.64 | 11.2 | 15.8 |
+| + assist faces the target | no-scan | 7.8 | 6.0 | 4.6 | 0.62 | 9.2 | 7.4 |
 
 Differences of 1-2 cm between variants on missions they do not touch are noise (the medians of 16 and 32 seeds
 differ by that much) (every change shifts the radio
@@ -120,3 +137,32 @@ Where the xy error is still left: in places no anchor reaches (corridors: nothin
 room until it has a trusted spin), max xy stays about 10-12 cm. Ideas for later: a wider sensor or a second one
 (DESIGN: mixed sensor suites), spins at corridor ends, landing-foot constraints in the graph (the foot does not slide
 while standing), and lower odometry drift.
+
+### 4. Looking where it hops (2026-12-04)
+After several trips the error at home was still 6-12 cm (expeditions). Findings:
+- **Loop closures never closed.** The reference's `tryLoop` ran about 70 times per expedition mission and every fit
+  was "ok" with information 0-4 and a correction of about 0: the recent frames and the old stretch both look in one
+  direction, so even a 10 cm error is invisible to them (and anything under 12 cm is ignored on purpose). Making
+  loop closures graph edges would not change that.
+- **Registering ordinary batches to the anchors** instead of the map (x, y, yaw only) did not help either (end error
+  10.0 vs 9.4 cm, yaw worse): the map following the drift is not the limit, a batch seeing too little is.
+- **Turning during each hop** (the reference's `ScanSpin`, 90-360 degrees per hop) made the map better but the hops
+  so much worse (end errors 19-63 cm, falls): dropped.
+- **The go-to assist never turned the robot.** It hopped sideways or backwards with the heading it started with, so
+  the forward-looking dToF watched a side wall while the drift built up along the hop direction, which nothing saw.
+
+Change: with `HopperParams.AssistFacesTarget` the assist turns the robot towards the target (on the spot first when
+more than 25 degrees off, at up to 1.5 rad/s), so the sensor looks where it hops: the wall ahead pins the hop
+direction, and the way back looks at the other side. Robot behaviour, not in the reference; on in the game.
+
+Found on the way: turning on the spot means more hops in place and more stance floor fixes, and next to a lower
+floor (a room corner) the fix picked the lower floor and kept it (26 cm off). Cells now count less the farther
+they are from the foot (`StanceFloorSpread`, Gaussian 10 cm): worst height errors are back under 16 cm.
+
+Effect (32 seeds): room-laps end error 6.3 -> 2.0 cm and map p90 6.8 -> 4.0 cm; out-and-back end 6.1 -> 2.8 cm;
+expeditions end 11.7 -> 7.1 cm, max xy 17 -> 14 cm. Worse: the mission without a first scan spin (end 3.5 -> 6.0
+cm): turning on the spot into a room nobody has scanned. The far room is still where the error peaks.
+
+Honest note: on expeditions without spins, the reference matcher ends at 8.0 cm and steps 1-3 made it worse (10-12
+cm: they fix height and help whenever the robot spins, but do nothing for xy on the way); only this step brings it
+back below the reference (7.1 cm). Without a scan spin at home, the end error is mostly luck of the last hops.

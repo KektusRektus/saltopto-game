@@ -122,7 +122,7 @@ public sealed class BaseStation
             // the foot offset is in the robot's own estimate frame: turn it by the yaw the base added
             double dy = x.Attitude.Yaw - x.Packet.EstimatedAttitude.Yaw, c = Math.Cos(dy), s = Math.Sin(dy);
             var foot = new Vec3(x.Position.X + c * o.X - s * o.Y, x.Position.Y + s * o.X + c * o.Y, x.Position.Z + o.Z - _p.FootSole);
-            if (Nav.FloorAround(foot, _p.StanceFloorRadius, _p.StanceFloorReach, prior: _p.StanceFloorPrior) is double fz) gaps.Add(fz - foot.Z);
+            if (Nav.FloorAround(foot, _p.StanceFloorRadius, _p.StanceFloorReach, prior: _p.StanceFloorPrior, spread: _p.StanceFloorSpread) is double fz) gaps.Add(fz - foot.Z);
         }
         if (gaps.Count < 2) return fix;
         gaps.Sort();

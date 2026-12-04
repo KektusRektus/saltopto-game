@@ -485,14 +485,17 @@ public sealed class Mapper
     /// and <paramref name="reach"/> vertically, the densest 2 cm height band (a floor is many cells at one height,
     /// a wall spreads over all heights), refined to the median of the cells within 3 cm of it. With
     /// <paramref name="prior"/> &gt; 0 a band's count is weighted by a Gaussian of its distance from p.Z: next to a
-    /// crate, the floor near the estimate beats the crate's denser top 30 cm up. Null with fewer than
+    /// crate, the floor near the estimate beats the crate's denser top 30 cm up. With <paramref name="spread"/> &gt; 0 a
+    /// cell also counts less the farther it is from the foot horizontally (Gaussian): next to a step, the floor the
+    /// foot stands on beats the lower floor beside it. Null with fewer than
     /// <paramref name="minCells"/> cells in the chosen band. Read-only: touches no cache. Not in the reference.
     /// </summary>
-    public double? FloorAround(Vec3 p, double radius, double reach, int minCells = 4, double prior = 0)
+    public double? FloorAround(Vec3 p, double radius, double reach, int minCells = 4, double prior = 0, double spread = 0)
     {
         var c = CoarseIjk(p);
         long rxy = (long)Math.Ceiling(radius / CoarseCell), rz = (long)Math.Ceiling(reach / CoarseCell);
         var zs = new List<double>();
+        var ws = new List<double>();
         for (long dk = -rz; dk <= rz; dk++)
             for (long dj = -rxy; dj <= rxy; dj++)
                 for (long di = -rxy; di <= rxy; di++)
@@ -502,16 +505,18 @@ public sealed class Mapper
                     {
                         if (_l[s] <= Iso) continue;
                         Vec3 q = Position(s);
-                        if (Math.Abs(q.Z - p.Z) > reach || (q.X - p.X) * (q.X - p.X) + (q.Y - p.Y) * (q.Y - p.Y) > radius * radius) continue;
+                        double r2 = (q.X - p.X) * (q.X - p.X) + (q.Y - p.Y) * (q.Y - p.Y);
+                        if (Math.Abs(q.Z - p.Z) > reach || r2 > radius * radius) continue;
                         zs.Add(q.Z);
+                        ws.Add(spread > 0 ? Math.Exp(-0.5 * r2 / (spread * spread)) : 1);
                     }
                 }
         if (zs.Count < minCells) return null;
-        zs.Sort();
         const double Band = 0.02;
         int nb = (int)Math.Ceiling(2 * reach / Band) + 1;
-        var hist = new int[nb];
-        foreach (double z in zs) hist[Math.Clamp((int)Math.Floor((z - (p.Z - reach)) / Band), 0, nb - 1)]++;
+        var hist = new double[nb];
+        for (int k = 0; k < zs.Count; k++) hist[Math.Clamp((int)Math.Floor((zs[k] - (p.Z - reach)) / Band), 0, nb - 1)] += ws[k];
+        zs.Sort();
         int best = -1;
         double bestScore = 0;
         for (int b = 0; b < nb; b++)

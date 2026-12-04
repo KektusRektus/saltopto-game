@@ -83,6 +83,9 @@ public class StanceFloorTests
         {
             double fz = Assert.NotNull(bs.Nav.FloorAround(new Vec3(level.Spawn.X, level.Spawn.Y, truth + ask), 0.25, 0.4));
             Assert.InRange(fz - truth, -0.02, 0.02);
+            // weighting by height prior and by distance from the foot finds the same floor
+            double fw = Assert.NotNull(bs.Nav.FloorAround(new Vec3(level.Spawn.X, level.Spawn.Y, truth + ask), 0.25, 0.4, prior: 0.12, spread: 0.1));
+            Assert.InRange(fw - truth, -0.02, 0.02);
         }
         Assert.Null(bs.Nav.FloorAround(new Vec3(level.Spawn.X, level.Spawn.Y, truth + 1.2), 0.25, 0.4));
     }

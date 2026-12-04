@@ -108,7 +108,7 @@ public partial class HopperDebugView : Node3D
     private void ResetRobot()
     {
         _world = new World(_level.Terrain);
-        _hopper = _world.AddHopper(new HopperParams(), new Rng(RngSeed), _level.Spawn, tofRng: new Rng(TofRngSeed));
+        _hopper = _world.AddHopper(new HopperParams { AssistFacesTarget = true }, new Rng(RngSeed), _level.Spawn, tofRng: new Rng(TofRngSeed));
         _world.TofFrameReady = (_, f) =>
         {
             _frames.Enqueue(f);

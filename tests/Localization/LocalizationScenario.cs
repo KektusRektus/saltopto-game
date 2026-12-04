@@ -71,6 +71,9 @@ public static class LocalizationScenario
             new ScenarioStep.Spin(), new ScenarioStep.GoTo(-0.4, 2.4), new ScenarioStep.Spin(), new ScenarioStep.GoTo(0, 1.0),
             new ScenarioStep.GoTo(0, 0), new ScenarioStep.Spin(),
         }),
+        // Patrik (2026-12-04): several trips out and back; the error when back at the start is what he sees
+        ("expeditions", Trips(spinAtHome: false)),
+        ("expeditions-spin", Trips(spinAtHome: true)),
         // no scan spin first: the map starts from what the first hops see
         ("no-scan", new ScenarioStep[]
         {
@@ -78,11 +81,26 @@ public static class LocalizationScenario
         }),
     };
 
-    public static ScenarioResult Run(string name, ScenarioStep[] steps, int seed, BaseStationParams? baseParams = null)
+    private static ScenarioStep[] Trips(bool spinAtHome)
+    {
+        var steps = new List<ScenarioStep> { new ScenarioStep.Spin() };
+        for (int k = 0; k < 3; k++)
+        {
+            steps.Add(new ScenarioStep.GoTo(0, 1.0));
+            steps.Add(new ScenarioStep.GoTo(-0.4, 2.4));
+            steps.Add(new ScenarioStep.GoTo(-0.4, 3.8));
+            steps.Add(new ScenarioStep.GoTo(-0.4, 2.4));
+            steps.Add(new ScenarioStep.GoTo(0, 0));
+            if (spinAtHome) steps.Add(new ScenarioStep.Spin());
+        }
+        return steps.ToArray();
+    }
+
+    public static ScenarioResult Run(string name, ScenarioStep[] steps, int seed, BaseStationParams? baseParams = null, HopperParams? robot = null)
     {
         BunkerLevel level = BunkerGenerator.Generate(7);
         var world = new World(level.Terrain);
-        Hopper h = world.AddHopper(new HopperParams(), new Rng(4242 + seed), level.Spawn, tofRng: new Rng(5150 + seed));
+        Hopper h = world.AddHopper(robot ?? new HopperParams(), new Rng(4242 + seed), level.Spawn, tofRng: new Rng(5150 + seed));
         RadioLink link = world.FitRadio(h, new LinkParams(), new Rng(777 + seed), level.Base);
         var bs = new BaseStation(baseParams ?? new BaseStationParams(), MapBounds.Bunker);
         link.Delivered = bs.Receive;
