@@ -31,6 +31,7 @@ public partial class HopperDebugView : Node3D
     private const int ThingRngSeed = 1313;
     private const int LaserRngSeed = 3030;
     private readonly LaserCloudView _laserView = new();
+    public LaserCloudView LaserView => _laserView;
     private MultiMeshInstance3D _movers = null!;
     /// <summary>Returns from moving things on the map (base station's motion detector).</summary>
     public static readonly Color MovingColour = new("#ff1f3d");

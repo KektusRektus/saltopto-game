@@ -27,6 +27,7 @@ public partial class TerminalView : Control
     private Saltopto.Game.Menu.PauseMenu? _pause;
     private int _attacksHeard;
     private bool _stingHit;
+    private double _stalkedUntil = -1;
 
     private LevelDebugView _level = null!;
     private PhotoMonitor _photos = null!;
@@ -489,8 +490,11 @@ public partial class TerminalView : Control
             if (t.StrikeAt is double at && (strike is null || at < strike)) strike = at;
             attacks += t.Attacks;
         }
-        Music.SetStalked(stalked || strike is not null);
         double now = h.World.Time;
+        // the loop holds a while after the Thing ducks out of the stalk (it is still close; no flicker)
+        if (_stalkedUntil - now > 8) _stalkedUntil = -1; // a new session restarted the clock
+        if (stalked || strike is not null) _stalkedUntil = now + 8;
+        Music.SetStalked(now < _stalkedUntil);
         if (attacks > _attacksHeard) _stingHit = true; // after a hit the sting plays out its tail
         else if (!Music.StingPlaying) _stingHit = false;
         _attacksHeard = attacks;

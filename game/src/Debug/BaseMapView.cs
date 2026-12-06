@@ -34,6 +34,9 @@ public partial class BaseMapView : Node3D
     };
 
     public Mode Shown { get; private set; } = Mode.Points;
+    /// <summary>Most map points drawn (0 = all), far ones thinned first (see <see cref="CloudThinning"/>).</summary>
+    public int PointBudget { get => _budget; set { if (value != _budget) { _budget = value; _serial = -1; } } }
+    private int _budget = 50_000;
 
     /// <summary>Lidar: smooth blue-to-yellow by height. Workspace: hard height bands in the terminal's neutral
     /// workspace colours (Cassette Terminal <c>ws-*</c>, docs/UI.md).</summary>
@@ -188,19 +191,20 @@ public partial class BaseMapView : Node3D
     {
         PointCloud? pc = _station.DisplayPoints;
         if (pc is null || pc.Count == 0) { _points.Mesh = null; return; }
-        var verts = new Vector3[pc.Count];
-        var colors = new Color[pc.Count];
         float[] p = pc.Positions;
-        for (int i = 0; i < pc.Count; i++)
+        Vec3 centre = _station.LastFrame is PlacedFrame f ? f.Position : Vec3.Zero;
+        var verts = new List<Vector3>(System.Math.Min(pc.Count, _budget > 0 ? _budget + 64 : pc.Count));
+        var colors = new List<Color>(verts.Capacity);
+        foreach (int i in CloudThinning.Select(pc.Count, k => new Vec3(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]), centre, _budget))
         {
             // sim (x, y, z) -> Godot (x, z, -y), see SimConvert
-            verts[i] = new Vector3(p[i * 3], p[i * 3 + 2], -p[i * 3 + 1]);
-            colors[i] = ColourOf(p[i * 3 + 2], floor);
+            verts.Add(new Vector3(p[i * 3], p[i * 3 + 2], -p[i * 3 + 1]));
+            colors.Add(ColourOf(p[i * 3 + 2], floor));
         }
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = verts;
-        arrays[(int)Mesh.ArrayType.Color] = colors;
+        arrays[(int)Mesh.ArrayType.Vertex] = verts.ToArray();
+        arrays[(int)Mesh.ArrayType.Color] = colors.ToArray();
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Points, arrays);
         _points.Mesh = mesh;

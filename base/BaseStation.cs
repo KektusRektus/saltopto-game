@@ -20,6 +20,7 @@ public sealed class BaseStation
     {
         _p = p;
         Bounds = bounds;
+        Laser = new LaserMap(p.LaserSpacing);
         Matcher = new Matcher(p, bounds);
         Map = NewMap();
         NewNav();
@@ -149,7 +150,7 @@ public sealed class BaseStation
     private readonly List<LaserPacket> _laserLog = new();
 
     /// <summary>Laser points (3 mm cells), placed with the corrected pose. Rebuilt with the map.</summary>
-    public LaserMap Laser { get; } = new();
+    public LaserMap Laser { get; }
     public int LaserFramesReceived => _laserLog.Count;
     /// <summary>Raised with the new points of each laser frame.</summary>
     public event Action<IReadOnlyList<Vec3>>? LaserPoints;

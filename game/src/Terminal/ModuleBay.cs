@@ -83,6 +83,8 @@ public partial class ModuleBay : PanelContainer
         dispNote.Text = "LOCAL";
         LocalRow(disp, "Map", new[] { "Pts", "Surf", "Both", "Off" },
             () => (int)(_session?.MapView?.Shown ?? BaseMapView.Mode.Points), i => _session?.MapView?.SetMode((BaseMapView.Mode)i));
+        LocalRow(disp, "Pts max", new[] { "25k", "50k", "100k", "All" },
+            () => System.Array.IndexOf(LaserBudgets, _laserBudget), i => _laserBudget = LaserBudgets[i]);
 
         VBoxContainer up = Group("Uplink", out _state, last: true);
         ((Control)up.GetParent()).SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -166,9 +168,16 @@ public partial class ModuleBay : PanelContainer
 
     /// <summary>Follow the terminal's current session; a new unit starts with its own defaults, so whatever differs
     /// from the console is staged again.</summary>
+    /// <summary>Most points drawn per cloud, map and laser (0 = all): far ones are thinned first. Kept across robot
+    /// resets and levels.</summary>
+    private static readonly int[] LaserBudgets = { 25_000, 50_000, 100_000, 0 };
+    private int _laserBudget = 50_000;
+
     public void Attach(HopperDebugView session)
     {
         _session = session;
+        if (session.LaserView.Budget != _laserBudget) session.LaserView.Budget = _laserBudget;
+        if (session.MapView is { } mv) mv.PointBudget = _laserBudget;
         if (ReferenceEquals(session.Robot, _robot)) return;
         bool first = _robot is null;
         _robot = session.Robot;

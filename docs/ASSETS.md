@@ -60,6 +60,9 @@ skipped silently. Loops: tick **Loop** in Godot's Import dock. The list lives in
 | `screen_on` | Sfx | intro: the operator's screen hums up |
 
 ### Music and long ambiences (`game/assets/audio/music/`, `MusicDirector`)
+The current tracks are placeholders taken from YouTube: they stay on Patrik's machine (`*.mp3` in this folder is
+in .gitignore) and must be replaced by licensed music before anything is published.
+
 | File | Plays |
 |---|---|
 | `main_menu.mp3` | main menu (loop); also one of the in-game ambiences, never the first |

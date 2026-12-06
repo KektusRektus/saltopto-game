@@ -5,3 +5,7 @@ obj/
 *.user
 .vs/
 *.blend1
+
+# Placeholder music from YouTube: local only, never in the public repo
+game/assets/audio/music/*.mp3
+game/assets/audio/music/*.mp3.import

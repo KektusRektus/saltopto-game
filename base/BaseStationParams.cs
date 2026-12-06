@@ -10,6 +10,10 @@ public sealed record BaseStationParams
 {
     /// <summary>Map cell size [m]. Under 3 cm a 5 cm companion map does the scan matching (reference: <c>newNav</c>).</summary>
     public double MapResolution { get; init; } = 0.05;
+    /// <summary>Minimum spacing of the laser point cloud (its averaging cell) [m]. The reference used 3 mm (~11 points
+    /// per cm² of a swept surface); 2 cm (one point per 4 cm²) still draws the shape of
+    /// things at about 1/40 of the points.</summary>
+    public double LaserSpacing { get; init; } = 0.02;
     /// <summary>Carve the whole zone cone, not just its axis.</summary>
     public bool ConeCarving { get; init; } = true;
 

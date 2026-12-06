@@ -6,12 +6,19 @@ using Saltopto.Sim.Protocol;
 namespace Saltopto.Base.Mapping;
 
 /// <summary>
-/// Laser points at the base station: 3 mm averaging cells (each cell keeps the mean of the points that fell in it).
-/// Reference: <c>class LaserMap</c> (the foot-patch query is not ported: no footstep planning yet).
+/// Laser points at the base station: averaging cells (each cell keeps the mean of the points that fell in it), so
+/// the cell size is the minimum spacing of the cloud. Reference: <c>class LaserMap</c> with 3 mm cells (the
+/// foot-patch query is not ported: no footstep planning yet).
 /// </summary>
 public sealed class LaserMap
 {
-    public const double Resolution = 0.003;
+    /// <summary>The reference's cell size [m] (~11 points per cm² of a swept surface).</summary>
+    public const double ReferenceResolution = 0.003;
+    /// <summary>Cell size = minimum point spacing [m].</summary>
+    public double Resolution { get; }
+
+    public LaserMap(double resolution = ReferenceResolution) => Resolution = resolution;
+
     private readonly Dictionary<long, int> _index = new();
     private readonly List<Vec3> _sum = new();
     private readonly List<int> _count = new();

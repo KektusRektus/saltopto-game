@@ -54,6 +54,8 @@ public sealed class Thing
     /// <summary>How long before the planned contact it commits to an attack [s] (the game starts the attack music
     /// then, so its climax lands on the hit).</summary>
     public const double StrikeLead = 20;
+    /// <summary>A robot this close makes it strike at once [m].</summary>
+    public const double CorneredDistance = 0.9;
 
     private readonly Terrain _terrain;
     private readonly BunkerLevel _level;
@@ -221,9 +223,11 @@ public sealed class Thing
                     StartHunt(new Vec3(_lastSeenRobot.X, _lastSeenRobot.Y, 0), time);
                     break;
                 }
-                // commit StrikeLead s before its patience runs out; set off so that it arrives at StrikeAt
-                if (StrikeAt is null && time - _stalkSince >= AttackAfter - StrikeLead) StrikeAt = time + StrikeLead;
-                if (d < 1.3) StrikeAt = Math.Min(StrikeAt ?? double.MaxValue, time + d / (AttackSpeed * Params.Speed));
+                // once its patience (AttackAfter of stalking) runs out it commits: the hit is planned StrikeLead s
+                // ahead, and it keeps stalking until it must set off to arrive then. Only a robot that blunders into
+                // arm's reach brings the hit forward.
+                if (StrikeAt is null && time - _stalkSince >= AttackAfter) StrikeAt = time + StrikeLead;
+                if (d < CorneredDistance) StrikeAt = Math.Min(StrikeAt ?? double.MaxValue, time + d / (AttackSpeed * Params.Speed));
                 if (StrikeAt is double at && time >= at - d / (AttackSpeed * Params.Speed)) { State = ThingState.Attack; _goal = null; break; }
                 Stalk(dt, time, r, sees, watched, d);
                 break;

@@ -55,3 +55,6 @@ three independent ribbon-key rows (Difficulty, Debris, Bunker size; solid fill =
 random), a summary line, then `MainButton` DEPLOY ▸, a disabled EDITOR · LATER key and QUIT. Keys: Enter deploy,
 ←/→ seed, Esc quit. In the terminal, Esc opens the pause menu (`PauseMenu`: RESUME ▸, ABANDON · MAIN MENU,
 QUIT; Esc again resumes); the level stops processing while it is open.
+
+Display group: **Pts max** 25k / 50k / 100k / all caps the points drawn per cloud (map, laser); over it the points
+far from the unit are thinned first (`CloudThinning`), the maps themselves keep everything.
