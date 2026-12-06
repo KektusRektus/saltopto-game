@@ -98,6 +98,7 @@ public sealed class BaseStation
         Matcher.Reset();
         _spin.Clear(); _spinFix.Clear();
         Anchors = null; AnchorScans = 0; _anchorNodes.Clear();
+        _laserLog.Clear(); Laser.Clear();
         MapGeneration++;
         _clearChunks = true; _chunkUpdates.Clear(); DisplayPoints = null; DisplaySerial++;
     }
@@ -107,6 +108,7 @@ public sealed class BaseStation
     {
         if (packet is TofPacket f) ReceiveTof(f, time);
         else if (packet is CameraPacket c) ReceivePhoto(c, time);
+        else if (packet is LaserPacket l) ReceiveLaser(l);
     }
 
     /// <summary>Camera stills received so far, oldest first, each placed with the correction of its arrival.</summary>
@@ -118,6 +120,36 @@ public sealed class BaseStation
 
     /// <summary>Stores the still with its corrected pose. The reference also paints map cells with the photo's colours
     /// (<c>fuseCam</c>); the base station keeps the point cloud in its own colours instead (docs/DECISIONS.md).</summary>
+    private readonly List<LaserPacket> _laserLog = new();
+
+    /// <summary>Laser points (3 mm cells), placed with the corrected pose. Rebuilt with the map.</summary>
+    public LaserMap Laser { get; } = new();
+    public int LaserFramesReceived => _laserLog.Count;
+    /// <summary>Raised with the new points of each laser frame.</summary>
+    public event Action<IReadOnlyList<Vec3>>? LaserPoints;
+
+    /// <summary>Reference: <c>base_receive_laser</c> (the simulation-only error statistics are not ported).</summary>
+    private void ReceiveLaser(LaserPacket l)
+    {
+        _laserLog.Add(l);
+        var (p, q) = _p.ScanMatch ? Matcher.Correct(l) : (l.EstimatedPosition, l.EstimatedAttitude);
+        List<Vec3> pts = LaserMap.Triangulate(l, p, q);
+        foreach (Vec3 v in pts) Laser.Add(v);
+        LaserPoints?.Invoke(pts);
+    }
+
+    /// <summary>After the map moved: every laser frame again with the current correction (the reference places each
+    /// with its frame's own solved pose; close enough for now).</summary>
+    private void RebuildLaser()
+    {
+        Laser.Clear();
+        foreach (LaserPacket l in _laserLog)
+        {
+            var (p, q) = _p.ScanMatch ? Matcher.Correct(l) : (l.EstimatedPosition, l.EstimatedAttitude);
+            foreach (Vec3 v in LaserMap.Triangulate(l, p, q)) Laser.Add(v);
+        }
+    }
+
     private void ReceivePhoto(CameraPacket c, double time)
     {
         var (p, q) = _p.ScanMatch ? Matcher.Correct(c) : (c.EstimatedPosition, c.EstimatedAttitude);
@@ -298,6 +330,7 @@ public sealed class BaseStation
         }
         Map = map;
         MapGeneration++;
+        RebuildLaser();
         NewNav();
         if (NavMap is not null)
             foreach (Matcher.LogEntry e in Matcher.Log)

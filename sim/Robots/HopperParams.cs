@@ -131,6 +131,9 @@ public sealed record HopperParams
     public double PowerCameraActive { get; init; } = 0.45;
     public double PowerCameraLed { get; init; } = 0.6;
 
+    /// <summary>Line laser module next to the camera.</summary>
+    public Sensors.LaserParams Laser { get; init; } = new();
+
     // ---- strobe payload (not in the reference): a xenon flash next to the camera
     /// <summary>How far the flash dazzles [m].</summary>
     public double StrobeRange { get; init; } = 4.0;

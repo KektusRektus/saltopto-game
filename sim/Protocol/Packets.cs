@@ -108,3 +108,30 @@ public sealed class CameraPacket : Packet
     /// <summary>Header, two bytes per tile and the thumbnail. Reference: <c>bytes: 16 + GX * GY * 2 + 2500</c>.</summary>
     public override int Bytes => 16 + TilesX * TilesY * 2 + 2500;
 }
+
+/// <summary>
+/// One laser line frame: for every camera row the column of the line's peak (sub-pixel, NaN = no line in that row),
+/// with the geometry as calibrated and the robot's own pose estimate. The base station triangulates the points.
+/// Reference: the <c>kind: 'laser'</c> packet of <c>LaserLine.capture</c>.
+/// </summary>
+public sealed class LaserPacket : Packet
+{
+    public required int Sequence { get; init; }
+    public required int Width { get; init; }
+    public required int Height { get; init; }
+    /// <summary>Peak column per row [px], NaN where the row saw no line.</summary>
+    public required float[] Rows { get; init; }
+    public required double HorizontalFov { get; init; }
+    /// <summary>Rolling shutter readout of the frame [s].</summary>
+    public required double Readout { get; init; }
+    /// <summary>The laser and camera as calibrated (what the base triangulates with).</summary>
+    public required LaserGeometry Geometry { get; init; }
+    public required Vec3 EstimatedPosition { get; init; }
+    public required Quat EstimatedAttitude { get; init; }
+    public required Vec3 EstimatedVelocity { get; init; }
+    /// <summary>Gyro [rad/s, body frame].</summary>
+    public required Vec3 Gyro { get; init; }
+    public required int ResetCount { get; init; }
+    public required MapCorrection? AppliedCorrection { get; init; }
+    public override int Bytes => 40 + Height * 2;
+}

@@ -43,11 +43,12 @@ public sealed class World
     /// <param name="tofRng">The dToF sensor's own random stream; null = no sensor fitted.</param>
     /// <param name="cameraRng">The camera's own random stream; null = no camera fitted.</param>
     public Hopper AddHopper(HopperParams p, Rng rng, Numerics.Vec2 spawn, double yaw = System.Math.PI / 2, Rng? tofRng = null,
-        Rng? cameraRng = null)
+        Rng? cameraRng = null, Rng? laserRng = null)
     {
         var h = new Hopper(p, Terrain, rng, spawn, yaw);
         if (tofRng != null) h.Tof = new TofSensor(p.Tof, Terrain, tofRng) { CreatureHit = ThingSeen };
         if (cameraRng != null) h.Camera = new CameraSensor(p.Camera, p.Tof, Terrain, cameraRng) { CreatureSeen = ThingSeen };
+        if (laserRng != null) h.Laser = new LaserLine(p.Laser, Terrain, laserRng);
         _robots.Add(h);
         return h;
     }
@@ -150,6 +151,8 @@ public sealed class World
                 if (tick) radio.Process(Time);
             }
             h.Assist.Tick(Time);
+            if (tick && h.Laser is { Busy: true } laser && laser.Tick(Time, h, h.Input) is { } lp)
+                Queue(h, Time + laser.Stats.Processing + lp.Readout, lp);
             if (h.Radio is { CorrectionSource: { } source } link && Time - h.CorrectionLastTime >= CorrectionPeriod)
             {
                 // the base station's current correction, as state (idempotent: a lost packet just waits for the next)
@@ -168,7 +171,7 @@ public sealed class World
     {
         CameraParams p = cam.Params;
         var est = h.Firmware.Estimator;
-        bool due = Time >= cam.BusyUntil && Time - cam.LastTime >= p.Period; // (the laser is not ported: always idle)
+        bool due = Time >= cam.BusyUntil && Time - cam.LastTime >= p.Period && h.Laser is not { Busy: true };
         bool hopping = h.Firmware.Chaining || h.Input.Scan || h.Input.Jump || h.Input.SpinContinuous;
         h.Input.CameraDue = due && hopping && p.SpinPause && p.When != CameraWhen.Stance;
         if (!due || h.Tof?.Last is null) return;
@@ -189,9 +192,24 @@ public sealed class World
             EstimatedAttitude = est.Attitude, Gyro = est.Gyro, ResetCount = h.ResetCount, AppliedCorrection = h.AppliedCorrection,
         };
         double ready = Time + s.Timing.Total;
+        Queue(h, ready, packet);
+    }
+
+    /// <summary>A camera or laser packet leaves the ESP32 at <paramref name="ready"/> (kept in time order).</summary>
+    private static void Queue(Hopper h, double ready, Packet packet)
+    {
         int i = h.CameraOut.Count;
         while (i > 0 && h.CameraOut[i - 1].Ready > ready) i--;
         h.CameraOut.Insert(i, (ready, packet));
+    }
+
+    /// <summary>The operator starts a laser sweep (the command must already have arrived): the go-to assist stops.
+    /// Returns its expected duration [s], or null without a laser or while it sweeps.</summary>
+    public double? StartLaser(Hopper h)
+    {
+        if (h.Laser is not { Busy: false } laser || h.Fallen) return null;
+        h.Assist.Cancel();
+        return laser.Start(Time, h.Firmware.Estimator.Attitude);
     }
 
     /// <summary>Runs whole ticks for (about) <paramref name="seconds"/> of simulated time.</summary>

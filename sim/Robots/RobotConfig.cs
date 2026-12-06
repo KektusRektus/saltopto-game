@@ -19,17 +19,18 @@ public sealed record RobotConfig
     public bool AdaptiveLean { get; init; } = true;
     public TofParams Tof { get; init; } = new();
     public CameraParams Camera { get; init; } = new();
+    public LaserParams Laser { get; init; } = new();
 
     public static RobotConfig From(HopperParams p) => new()
     {
         Gait = p.Gait, ScanSpin = p.ScanSpin, ScanRate = p.ScanRate, AssistFacesTarget = p.AssistFacesTarget,
-        AdaptiveLean = p.AdaptiveLean, Tof = p.Tof, Camera = p.Camera,
+        AdaptiveLean = p.AdaptiveLean, Tof = p.Tof, Camera = p.Camera, Laser = p.Laser,
     };
 
     /// <summary><paramref name="p"/> with these settings.</summary>
     public HopperParams ApplyTo(HopperParams p) => p with
     {
         Gait = Gait, ScanSpin = ScanSpin, ScanRate = ScanRate, AssistFacesTarget = AssistFacesTarget,
-        AdaptiveLean = AdaptiveLean, Tof = Tof, Camera = Camera,
+        AdaptiveLean = AdaptiveLean, Tof = Tof, Camera = Camera, Laser = Laser,
     };
 }

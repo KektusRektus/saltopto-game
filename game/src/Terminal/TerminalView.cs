@@ -31,6 +31,7 @@ public partial class TerminalView : Control
     private double _shotAt = -1;
     private string? _shotPath;
     private bool _openDebug;
+    private double _laserAt = -1;
     private double _elapsed;
     private int _photosSeen;
     private string _event = "Terminal up. Waiting for the unit";
@@ -231,7 +232,7 @@ public partial class TerminalView : Control
             _rows[key] = (v, b);
         }
         foreach (string k in new[] { "BATT", "LINK" }) Row(k, true);
-        foreach (string k in new[] { "AIR", "UNIT", "GOTO", "MAP", "CORR", "DTOF", "CAM", "STRB" }) Row(k, false);
+        foreach (string k in new[] { "AIR", "UNIT", "GOTO", "MAP", "CORR", "DTOF", "CAM", "LASR", "STRB" }) Row(k, false);
         return grid;
     }
 
@@ -249,7 +250,7 @@ public partial class TerminalView : Control
         row.AddChild(_status);
         foreach (var (key, what) in new[]
                  {
-                     ("WASD", "hop"), ("SPACE", "in place"), ("Q/E", "turn"), ("RMB", "go there"), ("X", "relay"), ("L", "strobe"), ("T", "reset"),
+                     ("WASD", "hop"), ("SPACE", "in place"), ("Q/E", "turn"), ("RMB", "go there"), ("X", "relay"), ("L", "strobe"), ("Z", "laser"), ("T", "reset"),
                      ("F1", "truth"), ("F2", "map view"), ("F3", "scanlines"), ("F12", "debug"),
                  })
         {
@@ -324,6 +325,7 @@ public partial class TerminalView : Control
             UpdateReadouts(h);
         }
         _status.Text = _event;
+        if (_laserAt >= 0 && _elapsed >= _laserAt) { _laserAt = -1; h.LaserSweep(); }
         if (_shotPath != null && _elapsed >= _shotAt) TakeShot();
     }
 
@@ -390,6 +392,8 @@ public partial class TerminalView : Control
         Set("CORR", $"{corr.Translation.X * 100:F0} {corr.Translation.Y * 100:F0} cm  {Mathf.RadToDeg(corr.Theta):F1}°  applied {r.CorrectionsApplied}", false);
         int z = r.Tof?.Last?.Zones ?? 8;
         Set("DTOF", $"{b.FramesReceived} frames  {r.Tof?.Last?.ValidCount ?? 0}/{z * z} zones", false);
+        if (r.Laser is { } lz)
+            Set("LASR", (lz.Busy ? $"{lz.State.ToString().ToLowerInvariant()} {lz.Progress * 100:F0} %" : "idle") + $"  {b.LaserFramesReceived} lines  {b.Laser.Count} pts", false);
         double charge = r.StrobeReadyAt - now;
         Set("STRB", (charge > 0 ? $"charging {charge:F0} s" : "ready") + $"  flashes {r.StrobeFlashes}", false);
         Set("CAM", $"{b.Photos.Count} stills" + (r.Camera?.Last is { } st ? $"  gain {st.Gain:F2}  exp {st.Exposure * 1000:F1} ms" : ""), false);
@@ -415,6 +419,7 @@ public partial class TerminalView : Control
         {
             if (a.StartsWith("--shot=")) _shotPath = a["--shot=".Length..];
             else if (a == "--debug") _openDebug = true;
+            else if (a == "--laser") _laserAt = 2; // start a sweep after 2 s (screenshots)
             else if (a.StartsWith("--shot-at=")) _shotAt = double.Parse(a["--shot-at=".Length..], System.Globalization.CultureInfo.InvariantCulture);
         }
         if (_shotPath != null && _shotAt < 0) _shotAt = 6;

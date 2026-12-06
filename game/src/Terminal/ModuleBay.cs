@@ -70,6 +70,15 @@ public partial class ModuleBay : PanelContainer
             (c, i) => c with { Camera = c.Camera with { Period = i == 0 ? 0.5 : i == 1 ? 1 : 2 } },
             new[] { "Two stills a second: more radio and power", "One still a second", "One still every two seconds" });
 
+        VBoxContainer laser = Group("Laser · line", out Label laserNote);
+        laserNote.Text = "Z: SWEEP";
+        Row(laser, "Res", new[] { "CIF", "SVGA", "UXGA" }, c => (int)c.Laser.Mode,
+            (c, i) => c with { Laser = c.Laser with { Mode = (LaserMode)i } },
+            new[] { "400x300 at 12 fps: quick sweep, coarser line", "800x600 at 5 fps", "1600x1200 at 1.5 fps: slow, finest line" });
+        Row(laser, "Sweep", new[] { "90°", "180°", "360°" }, c => c.Laser.Sector < 2 ? 0 : c.Laser.Sector < 4 ? 1 : 2,
+            (c, i) => c with { Laser = c.Laser with { Sector = (i == 0 ? 90 : i == 1 ? 180 : 360) * Math.PI / 180 } },
+            new[] { "A quarter turn centred on where it looks", "Half a turn", "All round" });
+
         VBoxContainer disp = Group("Display", out Label dispNote);
         dispNote.Text = "LOCAL";
         LocalRow(disp, "Map", new[] { "Pts", "Surf", "Both", "Off" },

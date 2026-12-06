@@ -29,6 +29,8 @@ public partial class HopperDebugView : Node3D
     private const int LinkRngSeed = 777;
     private const int CameraRngSeed = 6060;
     private const int ThingRngSeed = 1313;
+    private const int LaserRngSeed = 3030;
+    private readonly LaserCloudView _laserView = new();
     /// <summary>Drop a model scene here to replace the placeholder (origin on the floor, facing +Z).</summary>
     private const string ThingModelPath = "res://models/thing.tscn";
     private Node3D? _thingView;
@@ -146,7 +148,7 @@ public partial class HopperDebugView : Node3D
     {
         _world = new World(_level.Terrain);
         _hopper = _world.AddHopper(new HopperParams { AssistFacesTarget = true }, new Rng(RngSeed), _level.Spawn, tofRng: new Rng(TofRngSeed),
-            cameraRng: new Rng(CameraRngSeed));
+            cameraRng: new Rng(CameraRngSeed), laserRng: new Rng(LaserRngSeed));
         _world.TofFrameReady = (_, f) =>
         {
             _frames.Enqueue(f);
@@ -159,6 +161,7 @@ public partial class HopperDebugView : Node3D
         _station = new BaseStation(new BaseStationParams { DisplayEveryBatches = 1, StanceFloor = true, SpinScan = true, PoseGraph = true }, MapBounds.Bunker);
         _link.Delivered = _station.Receive;
         _thing = _world.AddThing(_level, new Rng(ThingRngSeed));
+        _laserView.Attach(_station);
         _link.CorrectionSource = () => _station.Correction;
         _mapView?.Attach(_station);
         foreach (MeshInstance3D m in _relayMarkers) m.QueueFree();
@@ -185,6 +188,7 @@ public partial class HopperDebugView : Node3D
             case Key.T: ResetRobot(); break;
             case Key.X: DropRelay(); break;
             case Key.L: FireStrobe(); break;
+            case Key.Z: LaserSweep(); break;
             case Key.P: _paused = !_paused; break;
             case Key.M: TimeScale = TimeScale == 1.0 ? 0.1 : 1.0; break;
             case Key.V: _cloud.Visible = !_cloud.Visible; break;
@@ -216,6 +220,20 @@ public partial class HopperDebugView : Node3D
         AddChild(marker);
         _relayMarkers.Add(marker);
         CommandReport = $"Relay {_link.Relays.Count} dropped, {_link.RelaysLeft} left";
+    }
+
+    /// <summary>Z: starts a laser sweep (a command over the radio); Z again during a sweep stops it.</summary>
+    public void LaserSweep()
+    {
+        if (_hopper.Laser is not { } laser) { CommandReport = "No laser fitted"; return; }
+        if (!_link.SendCommand()) { CommandReport = "Laser command lost: no link"; return; }
+        if (laser.Busy)
+        {
+            laser.Stop(_hopper.Input);
+            CommandReport = "Laser sweep stopped";
+            return;
+        }
+        CommandReport = _world.StartLaser(_hopper) is double t ? $"Laser sweep: about {t:F0} s, hold still" : "Laser cannot start (fallen?)";
     }
 
     /// <summary>L: the strobe goes off (a command over the radio, then the capacitor recharges).</summary>
@@ -414,6 +432,7 @@ public partial class HopperDebugView : Node3D
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         AddChild(_cloud);
+        AddChild(_laserView);
         _targetMarker = new MeshInstance3D
         {
             Name = "Target",

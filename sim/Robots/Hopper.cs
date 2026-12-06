@@ -78,7 +78,10 @@ public sealed class Hopper : IHopperSensors
     /// <summary>The ESP32-CAM, if fitted (<see cref="World.AddHopper"/>).</summary>
     public Sensors.CameraSensor? Camera { get; internal set; }
     /// <summary>Stills being processed on the ESP32, sent when ready (ordered by ready time).</summary>
-    internal List<(double Ready, Protocol.CameraPacket Packet)> CameraOut { get; } = new();
+    internal List<(double Ready, Protocol.Packet Packet)> CameraOut { get; } = new();
+
+    /// <summary>The line laser next to the camera (null = not fitted).</summary>
+    public Sensors.LaserLine? Laser { get; set; }
     /// <summary>The radio, if fitted (<see cref="World.FitRadio"/>).</summary>
     public Radio.RadioLink? Radio { get; internal set; }
     internal double ChannelLastTime { get; set; }
@@ -103,6 +106,7 @@ public sealed class Hopper : IHopperSensors
         Firmware.Params = _p;
         if (Tof is { } tof && tof.Params != _p.Tof) tof.Params = _p.Tof;
         if (Camera is { } cam && cam.Params != _p.Camera) cam.Params = _p.Camera;
+        if (Laser is { Busy: false } laser && laser.Params != _p.Laser) laser.Params = _p.Laser;
         if (before != _p) ConfigsApplied++;
     }
 

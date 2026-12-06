@@ -5,4 +5,4 @@
 cd "$(dirname "$0")/.." || exit 1
 f=""
 [ -n "$1" ] && f="--filter FullyQualifiedName~$1"
-dotnet test --nologo -v q $f 2>&1 | grep -E " error |\[FAIL\]|Failed |Neúspěšné|Assert\.|Expected|Actual|Úspěšné!|Passed!|Failed!" | grep -v "warning" | head -40
+dotnet test --nologo $f 2>&1 | grep -E " error |\[FAIL\]|Failed |Neúspěšné|Assert.|Expected|Actual|at Saltopto.Tests|Úspěšné!|Passed!|Failed!" | grep -v "warning" | head -40
