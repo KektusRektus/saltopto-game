@@ -177,7 +177,7 @@ public partial class DebugPanel : PanelContainer
         }
         else _error.Text = "base estimate: no frame yet";
         if (h.Thing is { } th)
-            _thing.Text = $"thing {th.State.ToString().ToLowerInvariant()}  {Sim.Numerics.MathUtil.Hypot(th.Position.X - r.Position.X, th.Position.Y - r.Position.Y):F1} m  seen {th.SeenCount}  hits {th.Attacks}";
+            _thing.Text = $"thing {th.State.ToString().ToLowerInvariant()}{(th.Peeking ? " (peeking)" : "")}  {Sim.Numerics.MathUtil.Hypot(th.Position.X - r.Position.X, th.Position.Y - r.Position.Y):F1} m  seen {th.SeenCount}  hits {th.Attacks}";
         else _thing.Text = "thing: none in this level";
     }
 }

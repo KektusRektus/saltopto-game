@@ -105,7 +105,8 @@ public sealed class World
         h.StrobeReadyAt = Time + h.Params.StrobeRecharge;
         h.StrobeFlashes++;
         Vec3 from = h.Position + new Vec3(0, 0, 0.05);
-        foreach (Creatures.Thing th in _things) th.Flash(from, h.Params.StrobeRange, Time);
+        foreach (Creatures.Thing th in _things)
+            if (!th.Flash(from, h.Params.StrobeRange, Time)) th.Light(from, 15, Time); // out of reach, the flash still shows
         h.Camera?.Rush();
         return true;
     }
@@ -123,7 +124,13 @@ public sealed class World
         if (_things.Count > 0 && _robots.Count > 0 && Time - _thingClock >= 0.05)
         {
             _thingClock = Time;
-            foreach (Creatures.Thing th in _things) th.Update(0.05, Time, _robots[0]); // VS1: one robot to hunt
+            Hopper prey = _robots[0]; // VS1: one robot to hunt
+            if (prey.Hops != prey.HopsHeard)
+            {
+                prey.HopsHeard = prey.Hops;
+                foreach (Creatures.Thing th in _things) th.Hear(prey.Position, Time);
+            }
+            foreach (Creatures.Thing th in _things) th.Update(0.05, Time, prey);
         }
         foreach (Hopper h in _robots)
         {
@@ -154,7 +161,10 @@ public sealed class World
             if (tick && h.Recovery is { } rec && h.Radio is { } rl) rec.Tick(Time, rl.LastAckTime, rl.Rssi);
             h.Assist.Tick(Time);
             if (tick && h.Laser is { Busy: true } laser && laser.Tick(Time, h, h.Input) is { } lp)
+            {
                 Queue(h, Time + laser.Stats.Processing + lp.Readout, lp);
+                foreach (Creatures.Thing th in _things) th.Light(h.Position, 8, Time);
+            }
             if (h.Radio is { CorrectionSource: { } source } link && Time - h.CorrectionLastTime >= CorrectionPeriod)
             {
                 // the base station's current correction, as state (idempotent: a lost packet just waits for the next)
@@ -185,6 +195,7 @@ public sealed class World
         CameraStill s = cam.Capture(Time, new TofPose(h.Position, h.Attitude, h.Velocity, h.AngularVelocity), h.Phase == Firmware.HopPhase.Flight,
             h.Position.Z - est.LastFootZ);
         CameraStillTaken?.Invoke(h, s);
+        if (s.Led) foreach (Creatures.Thing th in _things) th.Light(h.Position, 10, Time);
         var packet = new CameraPacket
         {
             Time = Time, Sequence = cam.Captures, ThumbWidth = CameraStill.ThumbWidth, ThumbHeight = CameraStill.ThumbHeight,

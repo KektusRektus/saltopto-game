@@ -137,6 +137,8 @@ public sealed class Hopper : IHopperSensors
     /// <summary>When the strobe's capacitor is charged again [s].</summary>
     public double StrobeReadyAt { get; set; }
     public int StrobeFlashes { get; set; }
+    /// <summary>Hops the creatures have already been told about.</summary>
+    internal int HopsHeard { get; set; }
 
     /// <summary>Something hit the robot: velocity and angular velocity change at once (same frames as the state).</summary>
     public void Kick(Vec3 dv, Vec3 dw)

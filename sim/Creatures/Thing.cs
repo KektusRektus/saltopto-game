@@ -7,33 +7,57 @@ using Saltopto.Sim.Robots;
 namespace Saltopto.Sim.Creatures;
 
 /// <summary>What the Thing is doing.</summary>
-public enum ThingState { Stalking, Watched, Resting, Stunned, Fleeing }
+public enum ThingState
+{
+    /// <summary>Wanders from room to room; knows nothing.</summary>
+    Roam,
+    /// <summary>Heard a hop or saw light: goes to where it came from.</summary>
+    Hunt,
+    /// <summary>Has the robot in sight: keeps its distance, hides behind corners and peeks out.</summary>
+    Stalk,
+    /// <summary>Charges the robot (slowed while a sensor is on it).</summary>
+    Attack,
+    /// <summary>Dazzled by the strobe.</summary>
+    Stunned,
+    /// <summary>Runs away (after the strobe or after a hit), then leaves the robot alone for a while.</summary>
+    Fleeing,
+}
 
 /// <summary>
-/// Whatever lives in the bunker. It only moves while no sensor is looking at it: it walks the bunker's open cells
-/// towards the robot, and when it gets close it knocks the robot over and the radio goes dead for a while, then it is
-/// somewhere else. Reference: <c>class Thing</c> in core.js (its own random stream here instead of the sim's).
-/// The strobe (<see cref="Flash"/>) is not in the reference: it freezes the Thing for a moment and then drives it away.
+/// Whatever lives in the bunker. Started as a port of the reference's <c>class Thing</c> (walks the open cells to the
+/// robot while nobody looks, knocks it over, jams the radio); the behaviour is now a state machine (docs/DECISIONS.md
+/// 2026-12-07): it roams, hunts what it hears (hops) or sees (the LED, the laser, the strobe), stalks the robot from
+/// cover and peeks out, ducks back when a sensor catches it, and only attacks after stalking for a while. After a hit or
+/// the strobe it runs and keeps away for a long time. Own random stream.
 /// </summary>
 public sealed class Thing
 {
-    /// <summary>Walking speed [m/s]. Reference: <c>thingSpeed</c>.</summary>
-    public const double Speed = 0.45;
     public const double Radius = 0.2, Height = 1.5;
-    /// <summary>How long a glimpse keeps it still [s].</summary>
+    public const double RoamSpeed = 0.3, HuntSpeed = 0.5, StalkSpeed = 0.45, AttackSpeed = 1.0, WatchedAttackSpeed = 0.3, FleeSpeed = 1.0;
+    /// <summary>A sensor glimpse counts as being watched this long [s].</summary>
     public const double WatchHold = 0.6;
-    public const double ReachDistance = 0.42;
-    public const double RestAfterAttack = 12, JamTime = 3;
-    /// <summary>Strobe: frozen this long, then fleeing this long at <see cref="FleeSpeedFactor"/> × speed [s].</summary>
-    public const double StunTime = 1.5, FleeTime = 6, FleeSpeedFactor = 2.2;
+    public const double ReachDistance = 0.42, JamTime = 3;
+    /// <summary>How far it sees the robot (line of sight) and hears a hop (half through walls) [m].</summary>
+    public const double SightRange = 6.5, HearRange = 5.0;
+    /// <summary>Strobe: frozen this long, then fleeing this long [s]; then no interest for <see cref="StrobeCooldown"/>.</summary>
+    public const double StunTime = 1.5, FleeTime = 6, StrobeCooldown = 30;
+    /// <summary>After a hit: running away, then no interest for this long [s].</summary>
+    public const double HitFleeTime = 8, HitCooldown = 45;
+    /// <summary>Stalk distances: it keeps between these from the robot [m].</summary>
+    public const double StalkNear = 2.2, StalkFar = 4.5;
 
     private readonly Terrain _terrain;
     private readonly BunkerLevel _level;
     private readonly Rng _rng;
     private readonly int _prim;
     private int[]? _field;
+    private Vec2 _fieldGoal = new(double.NaN, double.NaN);
     private double _fieldTime = -9;
-    private double _stunUntil = -9, _fleeUntil = -9;
+    private double _stunUntil = -9, _fleeUntil = -9, _cooldownUntil = -9;
+    private Vec2? _goal;
+    private double _phaseUntil, _stalkSince, _lastSightTime = -9;
+    private bool _peeking;
+    private Vec2 _lastSeenRobot;
 
     /// <param name="reuse">Index of a "thing" prim left in the terrain by an earlier world (a robot reset keeps the
     /// level): moved here instead of adding another; -1 = add one.</param>
@@ -49,16 +73,22 @@ public sealed class Thing
             _terrain.MovePrim(_prim, c);
         }
         else _prim = _terrain.AddCylinder(c, new Vec3(0, 0, 1), Radius, Height, Materials.Unknown, "thing");
+        AttackAfter = 25 + 20 * _rng.NextDouble();
     }
 
     public Vec3 Position => _terrain.Prims[_prim].Center;
     public double SeenTime { get; private set; } = -9;
-    public double RestUntil { get; private set; }
     public int Attacks { get; private set; }
     /// <summary>Separate sightings (a new one after 2 s unseen). Reference: <c>seenCount</c>.</summary>
     public int SeenCount { get; private set; }
     public bool Moving { get; private set; }
-    public ThingState State { get; private set; }
+    public ThingState State { get; private set; } = ThingState.Roam;
+    /// <summary>Stalking this long makes it attack [s] (drawn anew after each attack).</summary>
+    public double AttackAfter { get; set; }
+    /// <summary>Where it is heading (hunt: the noise or light; stalk: the hiding or peeking spot).</summary>
+    public Vec2? Goal => _goal;
+    /// <summary>Stalk: true while it stands where it can see the robot.</summary>
+    public bool Peeking => State == ThingState.Stalk && _peeking;
 
     /// <summary>A sensor return from <paramref name="p"/> at <paramref name="time"/>: if it is on the Thing, the Thing is
     /// watched. Reference: <c>Sim.thingSeen</c>.</summary>
@@ -69,30 +99,218 @@ public sealed class Thing
         SeenTime = time;
     }
 
+    private bool Calm(double time) => time < _cooldownUntil || State is ThingState.Stunned or ThingState.Fleeing;
+
+    /// <summary>The robot landed a hop at <paramref name="at"/>: heard within <see cref="HearRange"/> (half through walls).</summary>
+    public void Hear(Vec3 at, double time)
+    {
+        if (Calm(time) || State is ThingState.Stalk or ThingState.Attack) return;
+        double d = Flat(at);
+        if (d > HearRange || (d > HearRange / 2 && !LineOfSight(at))) return;
+        StartHunt(at, time);
+    }
+
+    /// <summary>Light at <paramref name="at"/> (LED still, laser line, strobe): seen within <paramref name="range"/> in line of sight.</summary>
+    public void Light(Vec3 at, double range, double time)
+    {
+        if (Calm(time) || State is ThingState.Stalk or ThingState.Attack) return;
+        if (Flat(at) > range || !LineOfSight(at)) return;
+        StartHunt(at, time);
+    }
+
+    private void StartHunt(Vec3 at, double time)
+    {
+        State = ThingState.Hunt;
+        _goal = new Vec2(at.X, at.Y);
+        _phaseUntil = time + 25; // gives up after a while
+    }
+
+    private double Flat(Vec3 p) => MathUtil.Hypot(p.X - Position.X, p.Y - Position.Y);
+
+    /// <summary>Clear line between the Thing's head (or <paramref name="from"/>) and <paramref name="p"/>.</summary>
+    private bool LineOfSight(Vec3 p, Vec2? from = null)
+    {
+        Vec2 f = from ?? new Vec2(Position.X, Position.Y);
+        Vec3 target = p with { Z = p.Z + 0.05 };
+        Vec3 head = new(f.X, f.Y, 1.0);
+        Vec3 d = target - head;
+        double len = d.Length;
+        if (len < 1e-6) return true;
+        Vec3 u = d * (1 / len);
+        Vec3 start = head + u * (Radius + 0.05); // out of its own body
+        double rest = len - Radius - 0.05;
+        if (rest <= 0) return true;
+        return _terrain.RayAll(start, u, rest - 0.05, null) is not { } hit || hit.Material == Materials.Unknown;
+    }
+
     /// <summary>The strobe went off at <paramref name="from"/>: if the Thing is within <paramref name="range"/> and in
     /// line of sight, it freezes and then flees. True if it was hit.</summary>
     public bool Flash(Vec3 from, double range, double time)
     {
-        Vec3 c = Position with { Z = from.Z };
-        Vec3 to = c - from;
-        double d = to.Length;
-        if (d > range) return false;
-        if (d > 1e-6 && _terrain.RayAll(from, to * (1 / d), d - Radius, null) is { } hit && hit.Material != Materials.Unknown) return false;
+        if (Flat(from) > range || !LineOfSight(from)) return false;
         _stunUntil = time + StunTime;
         _fleeUntil = _stunUntil + FleeTime;
+        _cooldownUntil = _fleeUntil + StrobeCooldown;
+        _goal = null;
         return true;
+    }
+
+    /// <summary>One update (every 50 ms) against the robot <paramref name="r"/>.</summary>
+    public void Update(double dt, double time, Hopper r)
+    {
+        Moving = false;
+        bool watched = time - SeenTime < WatchHold;
+        if (time < _stunUntil) { State = ThingState.Stunned; return; }
+        if (time < _fleeUntil)
+        {
+            State = ThingState.Fleeing;
+            Walk(dt, FleeSpeed, new Vec2(r.Position.X, r.Position.Y), away: true, time);
+            return;
+        }
+        if (State is ThingState.Stunned or ThingState.Fleeing) { State = ThingState.Roam; _goal = null; }
+
+        double d = Flat(r.Position);
+        bool sees = d < SightRange && LineOfSight(r.Position);
+        if (sees)
+        {
+            _lastSightTime = time;
+            _lastSeenRobot = new Vec2(r.Position.X, r.Position.Y);
+        }
+        bool calm = time < _cooldownUntil;
+
+        switch (State)
+        {
+            case ThingState.Roam:
+            case ThingState.Hunt:
+                if (sees && !calm && !r.Fallen) { StartStalk(time); break; }
+                if (State == ThingState.Hunt && (time > _phaseUntil || (_goal is Vec2 hg && Flat(new Vec3(hg.X, hg.Y, 0)) < 0.5)))
+                {
+                    // nothing here: wait a moment, then wander again
+                    State = ThingState.Roam;
+                    _goal = null;
+                    _phaseUntil = time + 3;
+                }
+                if (State == ThingState.Roam)
+                {
+                    if (time < _phaseUntil) return;
+                    if (_goal is not Vec2 g || Flat(new Vec3(g.X, g.Y, 0)) < 0.6) _goal = RandomRoom();
+                }
+                Walk(dt, State == ThingState.Hunt ? HuntSpeed : RoamSpeed, _goal!.Value, away: false, time);
+                break;
+
+            case ThingState.Stalk:
+                if (calm || r.Fallen) { State = ThingState.Roam; _goal = null; break; }
+                if (time - _lastSightTime > 10)
+                {
+                    // lost it: look where it was last
+                    StartHunt(new Vec3(_lastSeenRobot.X, _lastSeenRobot.Y, 0), time);
+                    break;
+                }
+                if (d < 1.3 || time - _stalkSince > AttackAfter) { State = ThingState.Attack; _goal = null; break; }
+                Stalk(dt, time, r, sees, watched, d);
+                break;
+
+            case ThingState.Attack:
+                if (calm) { State = ThingState.Roam; break; }
+                if (d > 9) { StartHunt(r.Position, time); break; }
+                if (d < ReachDistance && !r.Fallen) { Hit(time, r, d); break; }
+                Walk(dt, watched ? WatchedAttackSpeed : AttackSpeed, new Vec2(r.Position.X, r.Position.Y), away: false, time);
+                break;
+        }
+    }
+
+    private void StartStalk(double time)
+    {
+        State = ThingState.Stalk;
+        _stalkSince = time;
+        _peeking = true; // it has just seen the robot: hide first
+        _phaseUntil = time;
+        _goal = null;
+    }
+
+    /// <summary>Hide behind something, wait, step out where it can see the robot, look, hide again; caught by a
+    /// sensor it ducks back at once.</summary>
+    private void Stalk(double dt, double time, Hopper r, bool sees, bool watched, double d)
+    {
+        var robot = new Vec2(r.Position.X, r.Position.Y);
+        bool phaseOver = time >= _phaseUntil && (_goal is not Vec2 g0 || Flat(new Vec3(g0.X, g0.Y, 0)) < 0.35);
+        if (_peeking && (watched || phaseOver))
+        {
+            _peeking = false;
+            _goal = Spot(r.Position, wantSight: false);
+            _phaseUntil = time + 3 + 3 * _rng.NextDouble();
+        }
+        else if (!_peeking && phaseOver)
+        {
+            _peeking = true;
+            _goal = Spot(r.Position, wantSight: true);
+            _phaseUntil = time + 1.5 + 1.5 * _rng.NextDouble();
+        }
+        if (_goal is Vec2 g && Flat(new Vec3(g.X, g.Y, 0)) > 0.3) Walk(dt, StalkSpeed, g, away: false, time);
+        else if (d < StalkNear) Walk(dt, StalkSpeed, robot, away: true, time); // too close: back off
+    }
+
+    /// <summary>The nearest open spot <see cref="StalkNear"/>..<see cref="StalkFar"/> m from the robot that sees it
+    /// (<paramref name="wantSight"/>) or is hidden from it; null if none.</summary>
+    private Vec2? Spot(Vec3 robot, bool wantSight)
+    {
+        Vec2? best = null;
+        double bd = double.MaxValue;
+        for (double rr = StalkNear + 0.3; rr <= StalkFar; rr += 0.55)
+            for (int k = 0; k < 20; k++)
+            {
+                double a = k * Math.Tau / 20;
+                var p = new Vec2(robot.X + Math.Cos(a) * rr, robot.Y + Math.Sin(a) * rr);
+                if (!OpenAt(p)) continue;
+                double dist = MathUtil.Hypot(p.X - Position.X, p.Y - Position.Y);
+                if (dist >= bd || LineOfSight(robot, p) != wantSight) continue;
+                bd = dist;
+                best = p;
+            }
+        return best;
+    }
+
+    private bool OpenAt(Vec2 p)
+    {
+        int n = _level.OpenN;
+        double g = _level.OpenCell, o = _terrain.Origin;
+        int i = (int)Math.Floor((p.X - o) / g), j = (int)Math.Floor((p.Y - o) / g);
+        return i >= 0 && j >= 0 && i < n && j < n && _level.Open[j * n + i];
+    }
+
+    private Vec2 RandomRoom()
+    {
+        var big = new List<Room>();
+        foreach (Room rm in _level.Rooms) if (rm.Big && Flat(new Vec3(rm.Center.X, rm.Center.Y, 0)) > 3) big.Add(rm);
+        if (big.Count == 0) big.AddRange(_level.Rooms);
+        return big[(int)Math.Floor(_rng.NextDouble() * big.Count)].Center;
+    }
+
+    private void Hit(double time, Hopper r, double d)
+    {
+        double tx = r.Position.X - Position.X, ty = r.Position.Y - Position.Y;
+        r.Kick(new Vec3(-tx / d * 1.5, -ty / d * 1.5, 1.2), new Vec3(8 * (_rng.NextDouble() - 0.5), 8 * (_rng.NextDouble() - 0.5), 6));
+        if (r.Radio is { } radio) radio.JamUntil = time + JamTime;
+        Attacks++;
+        AttackAfter = 25 + 20 * _rng.NextDouble();
+        _fleeUntil = time + HitFleeTime;
+        _cooldownUntil = _fleeUntil + HitCooldown;
+        State = ThingState.Fleeing;
+        _goal = null;
     }
 
     /// <summary>Breadth-first distances (in cells) from <paramref name="target"/> over the open cells; null if the
     /// target is not in open space.</summary>
-    private int[]? Flow(Vec3 target)
+    private int[]? Flow(Vec2 target)
     {
         int n = _level.OpenN;
         double g = _level.OpenCell, o = _terrain.Origin;
         var dist = new int[n * n];
         Array.Fill(dist, -1);
-        int rk = (int)Math.Floor((target.Y - o) / g) * n + (int)Math.Floor((target.X - o) / g);
-        if (rk < 0 || rk >= n * n || !_level.Open[rk]) return null;
+        int ti = (int)Math.Floor((target.X - o) / g), tj = (int)Math.Floor((target.Y - o) / g);
+        if (ti < 0 || tj < 0 || ti >= n || tj >= n) return null;
+        int rk = tj * n + ti;
+        if (!_level.Open[rk]) return null;
         var q = new Queue<int>();
         dist[rk] = 0;
         q.Enqueue(rk);
@@ -111,50 +329,18 @@ public sealed class Thing
         return dist;
     }
 
-    /// <summary>One update (every 50 ms) against the robot <paramref name="r"/>. Reference: <c>Thing.update</c>.</summary>
-    public void Update(double dt, double time, Hopper r)
-    {
-        Moving = false;
-        if (time < _stunUntil) { State = ThingState.Stunned; return; }
-        if (time < _fleeUntil)
-        {
-            State = ThingState.Fleeing;
-            Walk(dt * FleeSpeedFactor, r.Position, away: true, time);
-            return;
-        }
-        if (time - SeenTime < WatchHold) { State = ThingState.Watched; return; }
-        if (time < RestUntil) { State = ThingState.Resting; return; }
-        State = ThingState.Stalking;
-        Vec3 p = Position;
-        double tx = r.Position.X - p.X, ty = r.Position.Y - p.Y, d = MathUtil.Hypot(tx, ty);
-        if (d < ReachDistance && !r.Fallen)
-        {
-            r.Kick(new Vec3(-tx / d * 1.5, -ty / d * 1.5, 1.2), new Vec3(8 * (_rng.NextDouble() - 0.5), 8 * (_rng.NextDouble() - 0.5), 6));
-            if (r.Radio is { } radio) radio.JamUntil = time + JamTime;
-            Attacks++;
-            RestUntil = time + RestAfterAttack;
-            var far = new List<Room>();
-            foreach (Room rm in _level.Rooms)
-                if (rm.Big && MathUtil.Hypot(rm.Center.X - r.Position.X, rm.Center.Y - r.Position.Y) > 7) far.Add(rm);
-            Vec2 to = far.Count > 0 ? far[(int)Math.Floor(_rng.NextDouble() * far.Count)].Center : new Vec2(p.X - tx / d * 6, p.Y - ty / d * 6);
-            _terrain.MovePrim(_prim, new Vec3(to.X, to.Y, Height / 2));
-            _field = null;
-            return;
-        }
-        Walk(dt, r.Position, away: false, time);
-    }
-
-    /// <summary>One step along the flow field: downhill towards the robot, or uphill away from it.</summary>
-    private void Walk(double dt, Vec3 robot, bool away, double time)
+    /// <summary>One step along the flow field: downhill towards <paramref name="goal"/>, or uphill away from it.</summary>
+    private void Walk(double dt, double speed, Vec2 goal, bool away, double time)
     {
         Vec3 p = Position;
-        double tx = robot.X - p.X, ty = robot.Y - p.Y, d = MathUtil.Hypot(tx, ty);
+        double tx = goal.X - p.X, ty = goal.Y - p.Y, d = MathUtil.Hypot(tx, ty);
         Vec2 dir = d > 1e-6 ? new Vec2(tx / d, ty / d) : new Vec2(0, 0);
         if (away) dir = new Vec2(-dir.X, -dir.Y);
-        if (_field is null || time - _fieldTime > 1)
+        if (_field is null || time - _fieldTime > 1 || (goal - _fieldGoal).Length > 0.25)
         {
-            _field = Flow(robot);
+            _field = Flow(goal);
             _fieldTime = time;
+            _fieldGoal = goal;
         }
         if (_field is { } f)
         {
@@ -182,8 +368,10 @@ public sealed class Thing
                 dir = new Vec2(ba / l, bb / l);
             }
             else if (away) dir = new Vec2(0, 0); // cornered: a dead end, stays put
+            else if (here == 0) dir = d > 1e-6 ? dir : new Vec2(0, 0); // in the goal's cell: straight to it
         }
-        double step = Speed * dt;
+        double step = Math.Min(speed * dt, away ? speed * dt : d);
+        if (step <= 0) return;
         _terrain.MovePrim(_prim, new Vec3(p.X + dir.X * step, p.Y + dir.Y * step, Height / 2));
         Moving = true;
     }
