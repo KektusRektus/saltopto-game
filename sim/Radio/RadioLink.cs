@@ -140,7 +140,16 @@ public sealed class RadioLink
         Rssi = bestR + Fade;
         if (time < JamUntil) Rssi = -120;
         PacketErrorRate = 1 / (1 + Math.Exp((Rssi + 91) / 2));
+        if (Ideal)
+        {
+            Rssi = -40;
+            PacketErrorRate = 0;
+        }
     }
+
+    /// <summary>Debug only (the operator terminal's debug panel): a perfect channel everywhere, so long expeditions can
+    /// be tried without relays. Not in the reference; off in every real mission.</summary>
+    public bool Ideal { get; set; }
 
     /// <summary>Queues a packet for sending. Reference: <c>Link.push</c>.</summary>
     public void Push(Packet packet)

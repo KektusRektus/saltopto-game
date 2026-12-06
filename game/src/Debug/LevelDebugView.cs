@@ -61,8 +61,7 @@ public partial class LevelDebugView : Node3D
         switch (key.Keycode)
         {
             case Key.R:
-                Seed += key.ShiftPressed ? -1 : 1;
-                Rebuild();
+                NextSeed(key.ShiftPressed ? -1 : 1);
                 break;
             case Key.C:
                 _showCeiling = !_showCeiling;
@@ -84,6 +83,13 @@ public partial class LevelDebugView : Node3D
                 if (_help != null) _help.Visible = !_help.Visible;
                 break;
         }
+    }
+
+    /// <summary>Generates another bunker (R / Shift+R).</summary>
+    public void NextSeed(int step)
+    {
+        Seed += step;
+        Rebuild();
     }
 
     private void Rebuild()

@@ -43,7 +43,6 @@ public partial class HopperDebugView : Node3D
     private int _tourLeg;
     private double _tourNext;
     private bool _paused;
-    private bool _slow;
 
     private Node3D _body = null!;
     private MeshInstance3D _leg = null!;
@@ -62,7 +61,17 @@ public partial class HopperDebugView : Node3D
     public Hopper Robot => _hopper;
     public RadioLink Link => _link;
     public BaseStation Station => _station;
-    public bool Paused => _paused;
+    public bool Paused
+    {
+        get => _paused;
+        set => _paused = value;
+    }
+
+    /// <summary>Simulated seconds per real second (debug: M toggles 0.1, the terminal's debug panel sets others).</summary>
+    public double TimeScale { get; set; } = 1.0;
+
+    /// <summary>Puts a new robot at the start (T).</summary>
+    public void Reset() => ResetRobot();
 
     /// <summary>Whether the debug telemetry line is drawn (the terminal has its own).</summary>
     public bool HudVisible
@@ -164,7 +173,7 @@ public partial class HopperDebugView : Node3D
         {
             case Key.T: ResetRobot(); break;
             case Key.P: _paused = !_paused; break;
-            case Key.M: _slow = !_slow; break;
+            case Key.M: TimeScale = TimeScale == 1.0 ? 0.1 : 1.0; break;
             case Key.V: _cloud.Visible = !_cloud.Visible; break;
             case Key.B: _mapView?.NextMode(); break;
             default: return;
@@ -200,7 +209,7 @@ public partial class HopperDebugView : Node3D
         ReadKeyboard();
         if (!_paused)
         {
-            _accumulator += delta * (_slow ? 0.1 : 1.0);
+            _accumulator += delta * TimeScale;
             int steps = 0;
             while (_accumulator >= World.Dt && steps < MaxStepsPerFrame)
             {
@@ -375,7 +384,7 @@ public partial class HopperDebugView : Node3D
         _hud.Text =
             $"t {_world.Time,6:F2} s   {h.Phase,-8} lift-offs {h.Hops,3}   last apex {h.LastApex * 100,5:F1} cm  hop {h.LastHopLength * 100,5:F1} cm   " +
             $"battery {h.Battery.Soc * 100,5:F1} %  {h.Battery.Voltage:F2} V  {h.Power.Total:F2} W" +
-            (h.Fallen ? "   FALLEN (T: reset)" : "") + (_paused ? "   PAUSED" : "") + (_slow ? "   SLOW x0.1" : "") + "\n" +
+            (h.Fallen ? "   FALLEN (T: reset)" : "") + (_paused ? "   PAUSED" : "") + (TimeScale != 1.0 ? $"   SPEED x{TimeScale:0.##}" : "") + "\n" +
             $"dToF {h.Tof?.Last?.ValidCount ?? 0,2}/64 zones   assist {h.Assist.State}" +
             (h.Assist.Target is { } tg ? $" to ({tg.X:F2}, {tg.Y:F2})" : "") +
             (h.Assist.Lean is { } ln ? $"  lean {Mathf.RadToDeg(ln):F1} deg" : "") + $"   learned hop k {h.Assist.HopK:F2} m\n" +

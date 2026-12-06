@@ -21,6 +21,7 @@ public partial class TerminalView : Control
     private LevelDebugView _level = null!;
     private PhotoMonitor _photos = null!;
     private ModuleBay _bay = null!;
+    private DebugPanel _debug = null!;
     private Label _clock = null!, _kpiBatt = null!, _kpiLink = null!, _kpiCells = null!, _status = null!, _truthWarning = null!;
     private ColorRect _cursor = null!;
     private readonly Dictionary<string, StatusDot> _dots = new();
@@ -29,6 +30,7 @@ public partial class TerminalView : Control
     private double _telemetryDue;
     private double _shotAt = -1;
     private string? _shotPath;
+    private bool _openDebug;
     private double _elapsed;
     private int _photosSeen;
     private string _event = "Terminal up. Waiting for the unit";
@@ -76,11 +78,18 @@ public partial class TerminalView : Control
         _level = new LevelDebugView { OperatorView = true };
         _level.Rebuilt += AttachSession;
         viewport.AddChild(_level);
-        _truthWarning = TerminalStyle.Text("DEBUG · TRUE LEVEL SHOWN · F1", TerminalStyle.Type.Legend, TerminalStyle.Bad);
+        _truthWarning = TerminalStyle.Text("", TerminalStyle.Type.Legend, TerminalStyle.Bad);
         _truthWarning.Position = new Vector2(10, 8);
         _truthWarning.Visible = false;
         mapArea.AddChild(_truthWarning);
         mapArea.AddChild(MapLegend());
+        _debug = new DebugPanel(_level);
+        _debug.SetAnchorsPreset(LayoutPreset.TopRight);
+        _debug.GrowHorizontal = GrowDirection.Begin;
+        _debug.OffsetLeft = _debug.OffsetRight = -10;
+        _debug.OffsetTop = 10;
+        mapArea.AddChild(_debug);
+        _debug.Visible = _openDebug;
 
         var right = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         right.AddThemeConstantOverride("separation", 10);
@@ -241,7 +250,7 @@ public partial class TerminalView : Control
         foreach (var (key, what) in new[]
                  {
                      ("WASD", "hop"), ("SPACE", "in place"), ("Q/E", "turn"), ("RMB", "go there"), ("T", "reset"),
-                     ("F1", "truth"), ("F2", "map view"), ("F3", "scanlines"),
+                     ("F1", "truth"), ("F2", "map view"), ("F3", "scanlines"), ("F12", "debug"),
                  })
         {
             row.AddChild(TerminalStyle.Kbd(key));
@@ -273,9 +282,10 @@ public partial class TerminalView : Control
         switch (key.Keycode)
         {
             case Key.F1:
-                _level.SetTruth(!_level.TruthShown);
-                _truthWarning.Visible = _level.TruthShown;
-                Report(_level.TruthShown ? "Debug: true level shown" : "Operator view: base station map only");
+                _debug.SetTruth(!_level.TruthShown);
+                break;
+            case Key.F12:
+                _debug.Visible = !_debug.Visible;
                 break;
             case Key.F2:
                 _level.Hopper?.MapView?.NextMode();
@@ -299,6 +309,11 @@ public partial class TerminalView : Control
         _photos.Attach(h.Station);
         _bay.Attach(h);
         if (_bay.TakeReport() is { } r) Report(r);
+        _debug.Apply(h);
+        if (_debug.TakeReport() is { } dr) Report(dr);
+        string active = _debug.ActiveSummary(h);
+        _truthWarning.Visible = active.Length > 0;
+        _truthWarning.Text = "DEBUG · " + active;
         UpdateReports(h);
         _camFlash -= delta;
         _telemetryDue -= delta;
@@ -391,6 +406,7 @@ public partial class TerminalView : Control
         foreach (string a in OS.GetCmdlineUserArgs())
         {
             if (a.StartsWith("--shot=")) _shotPath = a["--shot=".Length..];
+            else if (a == "--debug") _openDebug = true;
             else if (a.StartsWith("--shot-at=")) _shotAt = double.Parse(a["--shot-at=".Length..], System.Globalization.CultureInfo.InvariantCulture);
         }
         if (_shotPath != null && _shotAt < 0) _shotAt = 6;

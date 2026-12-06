@@ -40,3 +40,11 @@ The robot's settings are staged on the ribbon and sent with UPLOAD SETTINGS over
 (`RadioLink.SendCommand`, `Hopper.Configure`): without a link nothing changes, and a robot reset forgets them (they
 are staged again). Each group shows what its choice costs (power, radio rate); the uplink group shows the expected
 power with the time left on the battery and the share of the radio channel the sensors will use.
+
+## Debug panel (F12)
+`DebugPanel` floats over the map with a warning-tone (`Bad`) frame and legend, and a "DEBUG · …" line over the map
+lists every switch that is on, so a screenshot never passes for the real game. Switches: true level, ideal radio
+(`RadioLink.Ideal`: −40 dBm and no packet loss everywhere, for long trips without relays), infinite battery
+(`Battery.Infinite`), pause and sim speed ×0.1–×4, reset unit, previous/next bunker seed. It also shows the truth:
+the unit's real position and how far the base station's estimate is from it. The switches survive a unit reset.
+`--debug` on the command line opens it (for screenshots).
