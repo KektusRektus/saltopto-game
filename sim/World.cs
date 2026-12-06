@@ -58,6 +58,7 @@ public sealed class World
     public RadioLink FitRadio(Hopper h, LinkParams p, Rng rng, Numerics.Vec2 basePosition)
     {
         h.Radio = new RadioLink(p, Terrain, rng, basePosition);
+        if (h.Params.RetraceOnLinkLoss) h.Recovery = new Firmware.LinkRecovery(h);
         return h.Radio;
     }
 
@@ -150,6 +151,7 @@ public sealed class World
                 }
                 if (tick) radio.Process(Time);
             }
+            if (tick && h.Recovery is { } rec && h.Radio is { } rl) rec.Tick(Time, rl.LastAckTime, rl.Rssi);
             h.Assist.Tick(Time);
             if (tick && h.Laser is { Busy: true } laser && laser.Tick(Time, h, h.Input) is { } lp)
                 Queue(h, Time + laser.Stats.Processing + lp.Readout, lp);

@@ -71,6 +71,8 @@ public sealed class Hopper : IHopperSensors
     public HopperFirmware Firmware { get; private set; }
     /// <summary>On-board point-and-click (idle until given a target).</summary>
     public GoToAssist Assist { get; }
+    /// <summary>Retraces its steps when the radio goes quiet (null = off).</summary>
+    public LinkRecovery? Recovery { get; internal set; }
     /// <summary>The dToF sensor, if fitted (<see cref="World.AddHopper"/>).</summary>
     public Sensors.TofSensor? Tof { get; internal set; }
     /// <summary>Time of the last dToF frame [s] (scheduled by <see cref="World.Step"/>).</summary>

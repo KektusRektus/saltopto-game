@@ -166,6 +166,9 @@ public sealed record HopperParams
     /// <summary>The go-to assist turns the robot to face where it hops, so the forward-looking dToF sees what lies
     /// ahead (the drift of hopping builds up along the hop direction). Not in the reference (docs/LOCALIZATION.md).</summary>
     public bool AssistFacesTarget { get; init; }
+    /// <summary>No acknowledgement for a while: hop back along the breadcrumbs until the base is heard again
+    /// (<see cref="Firmware.LinkRecovery"/>). Not in the reference; on in the game, off by default.</summary>
+    public bool RetraceOnLinkLoss { get; init; }
     /// <summary>Turn rate limit while facing the target [rad/s].</summary>
     public double AssistTurnRate { get; init; } = 1.5;
     /// <summary>Heading error above which the assist turns on the spot before hopping [rad].</summary>

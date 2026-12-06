@@ -185,7 +185,7 @@ public partial class HopperDebugView : Node3D
     private void ResetRobot()
     {
         _world = new World(_level.Terrain);
-        _hopper = _world.AddHopper(new HopperParams { AssistFacesTarget = true }, new Rng(RngSeed), _level.Spawn, tofRng: new Rng(TofRngSeed),
+        _hopper = _world.AddHopper(new HopperParams { AssistFacesTarget = true, RetraceOnLinkLoss = true }, new Rng(RngSeed), _level.Spawn, tofRng: new Rng(TofRngSeed),
             cameraRng: new Rng(CameraRngSeed), laserRng: new Rng(LaserRngSeed));
         // radio to the way in, where the operator's base station sits; the base maps from packets only and its
         // correction goes back over the same radio
@@ -372,6 +372,8 @@ public partial class HopperDebugView : Node3D
     private void ReadKeyboard()
     {
         HopperInput input = _hopper.Input;
+        // retracing after a link loss: the unit steers itself (and the operator's keys would not reach it anyway)
+        if (_hopper.Recovery is { State: Saltopto.Sim.Firmware.RecoveryState.Retracing }) return;
         if (_world.Time < _spinUntil)
         {
             // a scan spin: one slow turn on the spot (the base registers it against its anchors)

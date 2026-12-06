@@ -348,6 +348,7 @@ public partial class TerminalView : Control
     private bool _wasFallen, _wasLinked = true;
     private int _hitsSeen;
     private bool _spinAsked;
+    private Saltopto.Sim.Firmware.RecoveryState? _recoverySeen;
     private object? _robotSeen;
 
     /// <summary>Present-tense reports of what just happened (ship's log voice).</summary>
@@ -359,6 +360,7 @@ public partial class TerminalView : Control
             _robotSeen = r;
             _photosSeen = 0;
             _hitsSeen = 0;
+            _recoverySeen = null;
         }
         if (h.Station.Photos.Count > _photosSeen)
         {
@@ -373,6 +375,15 @@ public partial class TerminalView : Control
         _wasFallen = r.Fallen;
         if (h.Station.SpinWanted && !_spinAsked) Report("Known place ahead: a scan spin (C) here re-anchors the unit");
         _spinAsked = h.Station.SpinWanted;
+        var rs = r.Recovery?.State;
+        if (rs != _recoverySeen && _recoverySeen is not null)
+            Report(rs switch
+            {
+                Saltopto.Sim.Firmware.RecoveryState.Retracing => "No link: the unit retraces its steps",
+                Saltopto.Sim.Firmware.RecoveryState.Exhausted => "End of the trail and still no link: the unit waits",
+                _ => "Link back: the unit holds here",
+            });
+        _recoverySeen = rs;
         int hits = h.Thing?.Attacks ?? 0;
         if (hits > _hitsSeen) Report("Unit hit by something. Radio dead");
         _hitsSeen = hits;
