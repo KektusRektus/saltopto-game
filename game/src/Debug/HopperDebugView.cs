@@ -31,6 +31,23 @@ public partial class HopperDebugView : Node3D
     private const int ThingRngSeed = 1313;
     private const int LaserRngSeed = 3030;
     private readonly LaserCloudView _laserView = new();
+    private MultiMeshInstance3D _movers = null!;
+    /// <summary>Returns from moving things on the map (base station's motion detector).</summary>
+    public static readonly Color MovingColour = new("#ff1f3d");
+
+    /// <summary>Moving returns of the last 2.5 s, shrinking as they age.</summary>
+    private void UpdateMovers()
+    {
+        MultiMesh mm = _movers.Multimesh;
+        var list = _station.Moving;
+        int n = 0;
+        for (int i = list.Count - 1; i >= 0 && n < mm.InstanceCount; i--, n++)
+        {
+            float k = 1f - (float)((_world.Time - list[i].Time) / BaseStation.MovingMemory);
+            mm.SetInstanceTransform(n, new Transform3D(Basis.Identity.Scaled(Vector3.One * Mathf.Clamp(0.3f + k, 0.3f, 1.3f)), SimConvert.ToGodot(list[i].Point)));
+        }
+        mm.VisibleInstanceCount = n;
+    }
     /// <summary>Drop a model scene here to replace the placeholder (origin on the floor, facing +Z).</summary>
     private const string ThingModelPath = "res://models/thing.tscn";
     private Node3D? _thingView;
@@ -190,7 +207,7 @@ public partial class HopperDebugView : Node3D
         // radio to the way in, where the operator's base station sits; the base maps from packets only and its
         // correction goes back over the same radio
         _link = _world.FitRadio(_hopper, new LinkParams(), new Rng(LinkRngSeed), _level.Base);
-        _station = new BaseStation(new BaseStationParams { DisplayEveryBatches = 1, StanceFloor = true, SpinScan = true, PoseGraph = true }, MapBounds.Bunker);
+        _station = new BaseStation(new BaseStationParams { DisplayEveryBatches = 1, StanceFloor = true, SpinScan = true, PoseGraph = true, DetectMotion = true }, MapBounds.Bunker);
         // the live dToF points are what reached the base (placed with its correction): no link, no points
         _link.Delivered = (p, t) =>
         {
@@ -505,6 +522,14 @@ public partial class HopperDebugView : Node3D
         };
         AddChild(_cloud);
         AddChild(_laserView);
+        _movers = new MultiMeshInstance3D
+        {
+            Name = "MovingPoints",
+            Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = new BoxMesh { Size = new Vector3(0.04f, 0.04f, 0.04f) }, InstanceCount = 512, VisibleInstanceCount = 0 },
+            MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = MovingColour },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        AddChild(_movers);
         _targetMarker = new MeshInstance3D
         {
             Name = "Target",
@@ -537,6 +562,7 @@ public partial class HopperDebugView : Node3D
         UpdateTarget();
         UpdateThing();
         UpdateMission();
+        UpdateMovers();
         if (_cabinetView is not null) _cabinetView.Visible = _truthShown;
         System.ReadOnlySpan<double> thrust = h.Props.Thrust;
         for (int i = 0; i < _propMaterials.Length; i++)

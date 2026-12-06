@@ -106,9 +106,35 @@ public sealed class BaseStation
     /// <summary>A packet arrived over the radio at <paramref name="time"/>.</summary>
     public void Receive(Packet packet, double time)
     {
-        if (packet is TofPacket f) ReceiveTof(f, time);
+        if (packet is TofPacket f)
+        {
+            if (_p.DetectMotion) DetectMotion(f, time);
+            ReceiveTof(f, time);
+        }
         else if (packet is CameraPacket c) ReceivePhoto(c, time);
         else if (packet is LaserPacket l) ReceiveLaser(l);
+    }
+
+    private readonly MotionDetector _motion = new();
+    private readonly List<(Vec3 Point, double Time)> _moving = new();
+
+    /// <summary>Returns from moving things in the last <see cref="MovingMemory"/> s (map frame), oldest first.</summary>
+    public IReadOnlyList<(Vec3 Point, double Time)> Moving => _moving;
+    public const double MovingMemory = 2.5;
+    public int MovingSeen { get; private set; }
+
+    private void DetectMotion(TofPacket f, double time)
+    {
+        var (p, q) = _p.ScanMatch ? (Matcher.Correct(f).Position, Matcher.Correct(f).Attitude) : (f.EstimatedPosition, f.EstimatedAttitude);
+        Vec3 origin = p + Mat3.FromQuat(q) * f.MountPosition;
+        foreach (Vec3 v in _motion.Add(origin, Mapper.FrameRays(f, q), Map.FloorZ ?? p.Z - 0.11))
+        {
+            _moving.Add((v, time));
+            MovingSeen++;
+        }
+        int old = 0;
+        while (old < _moving.Count && time - _moving[old].Time > MovingMemory) old++;
+        if (old > 0) _moving.RemoveRange(0, old);
     }
 
     /// <summary>Camera stills received so far, oldest first, each placed with the correction of its arrival.</summary>

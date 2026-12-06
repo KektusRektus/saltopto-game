@@ -669,6 +669,23 @@ public sealed class Mapper
 
     /// <summary>The closest-target point of every valid zone of a frame placed at <paramref name="position"/>,
     /// <paramref name="attitude"/>, with its range. Reference: <c>framePoints(frame)</c>.</summary>
+    /// <summary>Every zone's ray: direction and range, NaN where the zone returned nothing. Not in the reference.</summary>
+    public static List<(Vec3 Direction, double Range)> FrameRays(TofPacket f, Quat attitude)
+    {
+        int nZ = f.Zones;
+        double zw = f.FieldOfView / nZ, half = (nZ - 1) / 2.0;
+        Mat3 rot = Mat3.FromQuat(attitude);
+        double cd = Math.Cos(f.Depression), sd = Math.Sin(f.Depression);
+        var list = new List<(Vec3, double)>(nZ * nZ);
+        for (int i = 0; i < nZ; i++)
+            for (int j = 0; j < nZ; j++)
+            {
+                int k = i * nZ + j;
+                list.Add((RayDirection(rot, cd, sd, (j - half) * zw, (half - i) * zw), f.Valid[k] == 0 ? double.NaN : f.Ranges[k]));
+            }
+        return list;
+    }
+
     public static List<(Vec3 Point, double Range)> FramePoints(TofPacket f, Vec3 position, Quat attitude)
     {
         int nZ = f.Zones;

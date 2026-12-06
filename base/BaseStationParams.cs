@@ -63,6 +63,9 @@ public sealed record BaseStationParams
 
     /// <summary>Loop closure: back within <see cref="LoopRadius"/> of a spot passed <see cref="LoopGap"/> metres of path ago.</summary>
     public bool LoopClose { get; init; } = true;
+    /// <summary>Flag dToF returns from moving things (<see cref="Mapping.MotionDetector"/>). Not in the reference; on in
+    /// the game.</summary>
+    public bool DetectMotion { get; init; }
     public double LoopGap { get; init; } = 6;
     public double LoopRadius { get; init; } = 1.2;
     /// <summary>Smaller closures are left to the sequential matcher [m, rad].</summary>

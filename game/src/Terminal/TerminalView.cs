@@ -209,6 +209,8 @@ public partial class TerminalView : Control
         string[] names = { "floor", "< 0.4 m", "< 1.0 m", "< 1.8 m", "above" };
         for (int i = 0; i < names.Length; i++) v.AddChild(Swatch(BaseMapView.WorkspaceBands[i], names[i]));
         v.AddChild(Swatch(BaseMapView.WorkspaceRobot, "unit (base estimate)"));
+        v.AddChild(Swatch(HopperDebugView.MovingColour, "moving"));
+        v.AddChild(Swatch(LaserCloudView.Colour, "laser"));
         p.AddChild(v);
         return p;
     }
