@@ -234,3 +234,35 @@ const mapFrames = (() => {
   }
   save('map_bunker7_matcher', out);
 }
+
+// 12. The ESP32-CAM on its own: stills from scripted poses on bunker 7 (dark: only the camera's LED lights the
+//     scene), with the camera's OWN rng (6060), one camera instance so the auto exposure carries over from one still
+//     to the next. Standing twice (exposure settles), at the apex looking down, spinning (rolling shutter), and QVGA
+//     with a coarser tile grid. Images are written as base64 of the 8-bit full picture and the thumbnail.
+{ const ter = new S.Terrain(7, 24, 0.05, 'bunker'), rng = S.mulberry32(6060);
+  const [sx, sy] = ter.spawn, z0 = ter.height(sx, sy) + 0.12;
+  const pose = (yaw, pitch, roll) => S.qmul(S.qmul(S.qaxis([0, 0, 1], yaw), S.qaxis([0, 1, 0], pitch)), S.qaxis([1, 0, 0], roll));
+  const cases = [
+    { name: 'standing_first', p: [sx, sy, z0], q: pose(Math.PI / 2, 0, 0), v: [0, 0, 0], w: [0, 0, 0], phase: 'LOCKED', params: {} },
+    { name: 'standing_settled', p: [sx, sy, z0], q: pose(Math.PI / 2, 0, 0), v: [0, 0, 0], w: [0, 0, 0], phase: 'LOCKED', params: {} },
+    { name: 'apex_looking_down', p: [sx, sy + 0.5, z0 + 0.8], q: pose(2.2, 0.35, 0), v: [0.1, 0.2, 0.05], w: [0.1, 0, 0.2], phase: 'FLIGHT', params: {} },
+    { name: 'spinning', p: [sx - 0.2, sy + 0.3, z0 + 0.3], q: pose(-1.0, 0.05, 0.03), v: [0.6, -0.3, 1.2], w: [0.2, -0.1, 6.0], phase: 'FLIGHT', params: {} },
+    { name: 'qvga_grid10', p: [sx + 0.3, sy + 0.2, z0], q: pose(0.3, 0.12, -0.08), v: [0, 0, 0], w: [0, 0, 0], phase: 'LOCKED', params: { camRes: 'qvga', camGX: 10 } },
+  ];
+  const b64 = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64');
+  const stills = [];
+  let cam = null;
+  for (const c of cases) {
+    const P = S.defaultParams(); P.env = 'bunker'; Object.assign(P, c.params);
+    const robot = { P, ter, p: c.p, q: c.q, v: c.v, w: c.w, phase: c.phase, est: { p: c.p, q: c.q, gyro: c.w, lastFootZ: z0 - 0.1 }, corrA: null };
+    if (!cam) cam = new S.Camera(robot, rng); else cam.r = robot;
+    const sim = { t: 1, thingSeen() {} };
+    const s = cam.capture(sim, { seq: 1 });
+    const tm = cam.timing;
+    stills.push({ name: c.name, p: c.p, q: c.q, v: c.v, w: c.w, phase: c.phase, params: c.params,
+      W: s.FW, H: s.FH, full: b64(s.full), thumb: b64(s.thumb), GX: s.GX, GY: s.GY, labels: Array.from(s.labels), conf: Array.from(s.conf),
+      feat: cam.last.feat, gain: s.gain, led: s.led, blurPx: s.blurPx, bytes: s.bytes, te: cam.te, ga: cam.ga,
+      timing: { tGrab: tm.tGrab, tFeat: tm.tFeat, tJpeg: tm.tJpeg, tTot: tm.tTot, px: tm.px, skewPx: tm.skewPx, where: tm.where, h: tm.h } });
+  }
+  save('cam_bunker7_rng6060', { rngSeed: 6060, terrainSeed: 7, stills, rngAfter: rng() });
+}

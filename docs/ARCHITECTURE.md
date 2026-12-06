@@ -60,7 +60,8 @@ Saltopto.Numerics          pure math used by all three above (vectors, quaternio
 ## Testing
 - **Golden tests**: `tools/golden/export.js` runs the JS reference and writes JSON (hop trajectories, a ToF
   frame, level generation, radio link, base station map and scan matching). C# tests compare. Tolerances: RNG exact; level generation exact; ToF frame within
-  1e-9 m; hop trajectories within 1e-6 m for the first 0.5 s (chaos makes later divergence expected — then
+  1e-9 m; camera stills: pixels, thumbnail and tile labels exact, exposure and tile features within 1e-12
+  relative (a texture hash takes sin of large arguments, where .NET and V8 differ in the last bit); hop trajectories within 1e-6 m for the first 0.5 s (chaos makes later divergence expected — then
   compare statistics: mean apex height, mean hop length, energy ±1 %).
 - **Property tests**: energy conservation without damping, no NaNs, quaternion norms, frame-rate independence.
 - **Performance tests**: ticks per second for one and four robots; fail if below budget.
