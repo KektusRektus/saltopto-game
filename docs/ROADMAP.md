@@ -15,7 +15,7 @@ Each milestone ends with: tests green, a short demo Patrik can run, a commit tag
 | M8 | **Operator intro + VS1 build** | First-person intro (throw, walk, sit, screen goes fullscreen), sound pass, Windows build for friends, playtest notes. |
 
 ## After VS1 (not now)
-More enemy types · more tools and weapons · more objective types · multi-floor bunkers (layers) · acoustic
+Manual map-fix tools for the operator (drag or rotate a misplaced stretch of the map, pin a known spot; feeds the pose graph as a prior) · more enemy types · more tools and weapons · more objective types · multi-floor bunkers (layers) · acoustic
 propagation (delay, echo, reverb to the robot's microphone and to the operator) · first-person-quality animations ·
 squad of 4 and relays as a gameplay system · microphone and sound-based Thing ·
 more level types (bando, sewer, mine) · tech tree progression (radio, battery, props, sensors, base-station software; DESIGN.md) · parts editor and new

@@ -166,3 +166,16 @@ cm): turning on the spot into a room nobody has scanned. The far room is still w
 Honest note: on expeditions without spins, the reference matcher ends at 8.0 cm and steps 1-3 made it worse (10-12
 cm: they fix height and help whenever the robot spins, but do nothing for xy on the way); only this step brings it
 back below the reference (7.1 cm). Without a scan spin at home, the end error is mostly luck of the last hops.
+
+### 5. Spinning on every hop, again (2026-12-06, not adopted)
+The prototype was used with a 360 or 720 degree spin in every flight (`scanSpin`). Checked again:
+- The flight spin control in the port is the same as the reference's (smoothstep over the flight, same gains,
+  same reset on a map correction, same 2000 deg/s gyro limit). At 720 degrees the gyro saturates in both.
+- With a plain stick (4 seeds, 20 s) neither the reference nor the port falls at 720 degrees. With the go-to
+  assist, the port falls on every seed at 720 degrees; at 360 degrees the map gets denser but the xy error on
+  expeditions grows to 25-45 cm.
+- In that stick sample the port's on-robot estimate was off by 5-28 cm at 720 degrees against 4-10 cm in the
+  reference; not explained yet (candidates: ToF frames stamped during the fast turn, motion blur model).
+
+Left open for after VS1. Meanwhile the operator should get manual tools to fix what the software cannot (a
+misplaced scan, a doubled wall): see ROADMAP.md.
