@@ -57,7 +57,8 @@ public partial class HopperDebugView : Node3D
     private StandardMaterial3D[] _propMaterials = [];
     private Label _hud = null!;
     private MultiMeshInstance3D _cloud = null!;
-    private readonly Queue<TofFrame> _frames = new();
+    private readonly Queue<List<(Vec3 Point, double Range)>> _frames = new();
+    private double _lastFrameAt = -9;
     private bool _cloudDirty;
     private MeshInstance3D _targetMarker = null!;
     private readonly List<MeshInstance3D> _relayMarkers = new();
@@ -186,17 +187,21 @@ public partial class HopperDebugView : Node3D
         _world = new World(_level.Terrain);
         _hopper = _world.AddHopper(new HopperParams { AssistFacesTarget = true }, new Rng(RngSeed), _level.Spawn, tofRng: new Rng(TofRngSeed),
             cameraRng: new Rng(CameraRngSeed), laserRng: new Rng(LaserRngSeed));
-        _world.TofFrameReady = (_, f) =>
-        {
-            _frames.Enqueue(f);
-            while (_frames.Count > CloudFrames) _frames.Dequeue();
-            _cloudDirty = true;
-        };
         // radio to the way in, where the operator's base station sits; the base maps from packets only and its
         // correction goes back over the same radio
         _link = _world.FitRadio(_hopper, new LinkParams(), new Rng(LinkRngSeed), _level.Base);
         _station = new BaseStation(new BaseStationParams { DisplayEveryBatches = 1, StanceFloor = true, SpinScan = true, PoseGraph = true }, MapBounds.Bunker);
-        _link.Delivered = _station.Receive;
+        // the live dToF points are what reached the base (placed with its correction): no link, no points
+        _link.Delivered = (p, t) =>
+        {
+            _station.Receive(p, t);
+            if (p is not TofPacket tp) return;
+            PlacedFrame g = _station.Matcher.Correct(tp);
+            _frames.Enqueue(Mapper.FramePoints(tp, g.Position, g.Attitude));
+            while (_frames.Count > CloudFrames) _frames.Dequeue();
+            _lastFrameAt = _world.Time;
+            _cloudDirty = true;
+        };
         _thing = _world.AddThing(_level, new Rng(ThingRngSeed));
         _paused = false;
         _spinUntil = 0;
@@ -562,15 +567,16 @@ public partial class HopperDebugView : Node3D
 
     private void UpdateCloud()
     {
+        MultiMesh mm = _cloud.Multimesh;
+        if (_world.Time - _lastFrameAt > 1.0 && mm.VisibleInstanceCount > 0) { mm.VisibleInstanceCount = 0; return; } // nothing arriving
         if (!_cloudDirty) return;
         _cloudDirty = false;
-        MultiMesh mm = _cloud.Multimesh;
         int n = 0;
-        foreach (TofFrame f in _frames)
-            foreach (TofPoint p in TofGeometry.Points(f, f.EstimatedPosition, f.EstimatedAttitude))
+        foreach (var f in _frames)
+            foreach (var p in f)
             {
                 if (n >= mm.InstanceCount) break;
-                mm.SetInstanceTransform(n, new Transform3D(Basis.Identity, SimConvert.ToGodot(p.Position)));
+                mm.SetInstanceTransform(n, new Transform3D(Basis.Identity, SimConvert.ToGodot(p.Point)));
                 // near: yellow, far (4 m): blue
                 float k = Mathf.Clamp((float)p.Range / 4f, 0, 1);
                 mm.SetInstanceColor(n, new Color(1f - k * 0.8f, 0.9f - k * 0.5f, 0.2f + k * 0.8f));
