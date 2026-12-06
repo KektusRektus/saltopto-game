@@ -27,6 +27,7 @@ public partial class HopperDebugView : Node3D
     private const int RngSeed = 4242;
     private const int TofRngSeed = 5150;
     private const int LinkRngSeed = 777;
+    private const int CameraRngSeed = 6060;
     /// <summary>Frames of dToF points kept on screen (15 Hz: 3 s).</summary>
     private const int CloudFrames = 45;
     private const int MaxStepsPerFrame = 4000;
@@ -55,6 +56,24 @@ public partial class HopperDebugView : Node3D
     private bool _cloudDirty;
     private MeshInstance3D _targetMarker = null!;
     private readonly StandardMaterial3D _targetMaterial = new() { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Colors.Cyan };
+
+    /// <summary>The running session (replaced on reset: read these every frame, do not keep them).</summary>
+    public World World => _world;
+    public Hopper Robot => _hopper;
+    public RadioLink Link => _link;
+    public BaseStation Station => _station;
+    public bool Paused => _paused;
+
+    /// <summary>Whether the debug telemetry line is drawn (the terminal has its own).</summary>
+    public bool HudVisible
+    {
+        get => _hudVisible;
+        set { _hudVisible = value; if (_hud != null) _hud.Visible = value; }
+    }
+    private bool _hudVisible = true;
+
+    /// <summary>The base station's map view.</summary>
+    public BaseMapView? MapView => _mapView;
 
     /// <summary>Whether the keyboard drives the robot (false: the keys belong to the free camera).</summary>
     public bool Controlled { get; set; } = true;
@@ -100,6 +119,7 @@ public partial class HopperDebugView : Node3D
         _hud.AddThemeColorOverride("font_color", Colors.White);
         _hud.AddThemeColorOverride("font_outline_color", Colors.Black);
         _hud.AddThemeConstantOverride("outline_size", 4);
+        _hud.Visible = _hudVisible;
         ui.AddChild(_hud);
         AddChild(ui);
         UpdateVisuals();
@@ -108,7 +128,8 @@ public partial class HopperDebugView : Node3D
     private void ResetRobot()
     {
         _world = new World(_level.Terrain);
-        _hopper = _world.AddHopper(new HopperParams { AssistFacesTarget = true }, new Rng(RngSeed), _level.Spawn, tofRng: new Rng(TofRngSeed));
+        _hopper = _world.AddHopper(new HopperParams { AssistFacesTarget = true }, new Rng(RngSeed), _level.Spawn, tofRng: new Rng(TofRngSeed),
+            cameraRng: new Rng(CameraRngSeed));
         _world.TofFrameReady = (_, f) =>
         {
             _frames.Enqueue(f);

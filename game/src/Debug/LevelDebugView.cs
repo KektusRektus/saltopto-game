@@ -15,6 +15,14 @@ namespace Saltopto.Game.Debug;
 public partial class LevelDebugView : Node3D
 {
     [Export] public int Seed = 7;
+    /// <summary>Start with the true level hidden (only the base station's map) and without the help text.</summary>
+    [Export] public bool OperatorView;
+
+    /// <summary>The hopper of the current level (replaced on a new seed).</summary>
+    public HopperDebugView? Hopper => _hopper;
+    /// <summary>Raised after a new level was built.</summary>
+    public event System.Action? Rebuilt;
+    public bool TruthShown => _showTruth;
 
     private Node3D? _levelRoot;
     private readonly List<Node3D> _ceiling = new();
@@ -40,7 +48,8 @@ public partial class LevelDebugView : Node3D
         _help.AddThemeColorOverride("font_color", Colors.White);
         _help.AddThemeColorOverride("font_outline_color", Colors.Black);
         _help.AddThemeConstantOverride("outline_size", 4);
-        _showTruth = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--demo-map") < 0;
+        _showTruth = !OperatorView && System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--demo-map") < 0;
+        _help.Visible = !OperatorView;
         ui.AddChild(_help);
         AddChild(ui);
         Rebuild();
@@ -103,7 +112,7 @@ public partial class LevelDebugView : Node3D
         }
         AddMarker(level.Terrain, level.Spawn, new Color(0.2f, 1f, 0.3f), "spawn");
         AddMarker(level.Terrain, level.Base, new Color(1f, 0.25f, 0.2f), "way in");
-        _hopper = new HopperDebugView(level, _camera);
+        _hopper = new HopperDebugView(level, _camera) { HudVisible = !OperatorView };
         _levelRoot.AddChild(_hopper);
         ApplyTruthVisibility();
         ApplyCameraMode();
@@ -111,7 +120,24 @@ public partial class LevelDebugView : Node3D
         GD.Print($"Bunker seed {Seed}: {level.Terrain.Prims.Count} prims, {level.Rooms.Count} rooms, " +
                  $"{level.Puddles.Count} puddles, generated in {(t1 - t0) / 1000.0:F1} ms");
         UpdateHelp();
+        Rebuilt?.Invoke();
     }
+
+    /// <summary>Shows or hides the true level and robot (the operator sees only the base station's map).</summary>
+    public void SetTruth(bool shown)
+    {
+        _showTruth = shown;
+        ApplyTruthVisibility();
+        ApplyCameraMode();
+        UpdateHelp();
+    }
+
+    /// <summary>Background of the 3D view.</summary>
+    public Color Background
+    {
+        set { if (_environment != null) _environment.BackgroundColor = value; }
+    }
+    private Godot.Environment? _environment;
 
     private void ApplyTruthVisibility()
     {
@@ -127,7 +153,7 @@ public partial class LevelDebugView : Node3D
         if (_hopper != null) _hopper.Controlled = _follow;
         if (_follow)
         {
-            bool demoMap = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--demo-map") >= 0;
+            bool demoMap = OperatorView || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--demo-map") >= 0;
             _camera.Distance = demoMap ? 3.5f : 0.7f;
             _camera.PitchDeg = demoMap ? -55f : -25f;
         }
@@ -274,6 +300,7 @@ public partial class LevelDebugView : Node3D
             AmbientLightColor = new Color(0.55f, 0.55f, 0.6f),
             AmbientLightEnergy = 0.6f,
         };
+        _environment = env;
         AddChild(new WorldEnvironment { Environment = env });
         AddChild(new DirectionalLight3D
         {

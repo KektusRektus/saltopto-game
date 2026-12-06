@@ -35,6 +35,40 @@ public partial class BaseMapView : Node3D
 
     public Mode Shown { get; private set; } = Mode.Points;
 
+    /// <summary>Lidar: smooth blue-to-yellow by height. Phosphor: hard height bands in monitor colours (terminal).</summary>
+    public enum Palette { Lidar, Phosphor }
+
+    public Palette Colours
+    {
+        get => _palette;
+        set
+        {
+            _palette = value;
+            _serial = -1; // redraw the points (surface chunks take the new colours as they are updated)
+            _ghostMaterial.AlbedoColor = value == Palette.Phosphor ? PhosphorRobot : new Color(0.3f, 0.95f, 1f);
+        }
+    }
+    private Palette _palette = Palette.Lidar;
+    private static readonly StandardMaterial3D _ghostMaterial = new() { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.3f, 0.95f, 1f) };
+
+    /// <summary>Phosphor bands, from the floor up: floor, low clutter, waist high, head high, ceiling.</summary>
+    public static readonly Color[] PhosphorBands =
+    {
+        new(0.07f, 0.45f, 0.55f), new(0.15f, 0.95f, 1f), new(1f, 0.69f, 0f), new(1f, 0.17f, 0.84f), new(0.96f, 0.96f, 0.96f),
+    };
+    public static readonly float[] PhosphorLimits = { 0.08f, 0.4f, 1.0f, 1.8f };
+    public static readonly Color PhosphorRobot = new(0.66f, 1f, 0f);
+    public static readonly Color PhosphorPending = new(0.22f, 1f, 0.42f);
+
+    private Color ColourOf(float z, float floor)
+    {
+        if (_palette == Palette.Lidar) return HeightColor(z, floor);
+        float h = z - floor;
+        for (int i = 0; i < PhosphorLimits.Length; i++)
+            if (h < PhosphorLimits[i]) return PhosphorBands[i];
+        return PhosphorBands[^1];
+    }
+
     public BaseMapView(BaseStation station)
     {
         _station = station;
@@ -51,7 +85,7 @@ public partial class BaseMapView : Node3D
     /// <summary>A simple robot shape: body, heading nose and leg, cyan, unshaded.</summary>
     private static Node3D BuildGhost()
     {
-        var mat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.3f, 0.95f, 1f) };
+        StandardMaterial3D mat = _ghostMaterial;
         var g = new Node3D { Name = "BaseRobot", Visible = false };
         g.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.05f, Height = 0.1f }, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         // nose along body +x (Godot +x)
@@ -137,7 +171,7 @@ public partial class BaseMapView : Node3D
                 verts.Add(SimConvert.ToGodot(pt));
         if (verts.Count == 0) { _pending.Mesh = null; return; }
         var colors = new Color[verts.Count];
-        System.Array.Fill(colors, new Color(1f, 0.55f, 0.15f));
+        System.Array.Fill(colors, _palette == Palette.Phosphor ? PhosphorPending : new Color(1f, 0.55f, 0.15f));
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = verts.ToArray();
@@ -158,7 +192,7 @@ public partial class BaseMapView : Node3D
         {
             // sim (x, y, z) -> Godot (x, z, -y), see SimConvert
             verts[i] = new Vector3(p[i * 3], p[i * 3 + 2], -p[i * 3 + 1]);
-            colors[i] = HeightColor(p[i * 3 + 2], floor);
+            colors[i] = ColourOf(p[i * 3 + 2], floor);
         }
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
@@ -189,7 +223,7 @@ public partial class BaseMapView : Node3D
         }
     }
 
-    private static ArrayMesh? BuildChunk(ChunkMesh cm, float floor)
+    private ArrayMesh? BuildChunk(ChunkMesh cm, float floor)
     {
         int nv = cm.Triangles * 3;
         if (nv == 0) return null;
@@ -203,7 +237,7 @@ public partial class BaseMapView : Node3D
             {
                 int i = t * 9 + c * 3;
                 verts[t * 3 + c] = new Vector3(p[i], p[i + 2], -p[i + 1]);
-                colors[t * 3 + c] = HeightColor(p[i + 2], floor);
+                colors[t * 3 + c] = ColourOf(p[i + 2], floor);
             }
             Vector3 n = (verts[t * 3 + 1] - verts[t * 3]).Cross(verts[t * 3 + 2] - verts[t * 3]).Normalized();
             if (n.Y < 0) n = -n; // seen from above or from the open side: good enough for a debug view
