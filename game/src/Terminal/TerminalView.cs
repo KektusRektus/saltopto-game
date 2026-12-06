@@ -1,4 +1,4 @@
-using System.Text;
+using System.Collections.Generic;
 using Godot;
 using Saltopto.Base;
 using Saltopto.Base.Mapping;
@@ -10,83 +10,94 @@ using Saltopto.Sim.Robots;
 namespace Saltopto.Game.Terminal;
 
 /// <summary>
-/// The operator's field terminal (cassette futurism): the base station's map on the big monitor (the point cloud in
-/// phosphor bands, rendered at half resolution for crisp pixels), the camera monitor with the latest stills, the
-/// telemetry monitor, indicator lamps and the mission clock. The robot is driven as in the debug view (WASD, Space,
-/// Q/E, right click on the map). F1 shows the true level (debug), F2 cycles the map (points / surface / both / off).
-/// Everything on the monitors comes from radio packets only.
+/// The operator's field terminal, in the Cassette Terminal design system (docs/UI.md): brand header with live
+/// readouts, the base station's map (the point cloud in the neutral workspace palette, rendered at half resolution),
+/// the camera's stills, telemetry, the module ribbon with the robot's settings, and a status bar. The robot is driven
+/// as in the debug view (WASD, Space, Q/E, right click on the map). F1 shows the true level (debug), F2 cycles the
+/// map view, F3 switches the scanlines. Everything on the panels comes from radio packets only.
 /// </summary>
 public partial class TerminalView : Control
 {
     private LevelDebugView _level = null!;
     private PhotoMonitor _photos = null!;
-    private RichTextLabel _telemetry = null!;
-    private Label _clock = null!;
-    private Label _truthWarning = null!;
-    private readonly System.Collections.Generic.Dictionary<string, Panel> _lamps = new();
+    private ModuleBay _bay = null!;
+    private Label _clock = null!, _kpiBatt = null!, _kpiLink = null!, _kpiCells = null!, _status = null!, _truthWarning = null!;
+    private ColorRect _cursor = null!;
+    private readonly Dictionary<string, StatusDot> _dots = new();
+    private readonly Dictionary<string, (Label Value, DashBar? Bar)> _rows = new();
     private double _camFlash;
     private double _telemetryDue;
     private double _shotAt = -1;
     private string? _shotPath;
     private double _elapsed;
+    private int _photosSeen;
+    private string _event = "Terminal up. Waiting for the unit";
+    private double _eventAt;
 
     public override void _Ready()
     {
         SetAnchorsPreset(LayoutPreset.FullRect);
-        // numbers on the monitors with a decimal point, whatever the PC's language
+        // numbers with a decimal point, whatever the PC's language; the UI is in English
         System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
         ReadShotArgs();
 
-        var housing = new Panel { MouseFilter = MouseFilterEnum.Ignore };
-        housing.SetAnchorsPreset(LayoutPreset.FullRect);
-        housing.AddThemeStyleboxOverride("panel", TerminalStyle.Flat(TerminalStyle.Housing));
-        AddChild(housing);
+        var ground = new Panel { MouseFilter = MouseFilterEnum.Ignore };
+        ground.SetAnchorsPreset(LayoutPreset.FullRect);
+        ground.AddThemeStyleboxOverride("panel", TerminalStyle.Box(TerminalStyle.Bg));
+        AddChild(ground);
 
         var margin = new MarginContainer();
         margin.SetAnchorsPreset(LayoutPreset.FullRect);
-        foreach (string side in new[] { "left", "right", "top", "bottom" }) margin.AddThemeConstantOverride("margin_" + side, 14);
+        margin.AddThemeConstantOverride("margin_left", 16);
+        margin.AddThemeConstantOverride("margin_right", 16);
+        margin.AddThemeConstantOverride("margin_top", 14);
+        margin.AddThemeConstantOverride("margin_bottom", 14);
         AddChild(margin);
         var column = new VBoxContainer();
         column.AddThemeConstantOverride("separation", 10);
         margin.AddChild(column);
 
-        column.AddChild(BuildTopBar());
+        column.AddChild(BuildBrand());
 
         var body = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
-        body.AddThemeConstantOverride("separation", 14);
+        body.AddThemeConstantOverride("separation", 10);
         column.AddChild(body);
 
-        var map = new CrtMonitor("Map · base station") { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsStretchRatio = 2.1f };
+        var map = new TerminalPanel("Map · base station", workspace: true, scanlines: false)
+        { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsStretchRatio = 2.1f };
         body.AddChild(map);
+        var mapArea = new Control { ClipContents = true };
+        map.Content.AddChild(mapArea);
         var container = new SubViewportContainer { Stretch = true, StretchShrink = 2, TextureFilter = TextureFilterEnum.Nearest };
         container.SetAnchorsPreset(LayoutPreset.FullRect);
-        map.Screen.AddChild(container);
+        mapArea.AddChild(container);
         var viewport = new SubViewport { HandleInputLocally = true, Msaa3D = Viewport.Msaa.Disabled };
         container.AddChild(viewport);
         _level = new LevelDebugView { OperatorView = true };
         _level.Rebuilt += AttachSession;
         viewport.AddChild(_level);
-        _truthWarning = TerminalStyle.Text("DEBUG: TRUE LEVEL SHOWN (F1)", TerminalStyle.Red, 16);
+        _truthWarning = TerminalStyle.Text("DEBUG · TRUE LEVEL SHOWN · F1", TerminalStyle.Type.Legend, TerminalStyle.Bad);
         _truthWarning.Position = new Vector2(10, 8);
         _truthWarning.Visible = false;
-        map.Screen.AddChild(_truthWarning);
+        mapArea.AddChild(_truthWarning);
+        mapArea.AddChild(MapLegend());
 
         var right = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        right.AddThemeConstantOverride("separation", 12);
+        right.AddThemeConstantOverride("separation", 10);
         body.AddChild(right);
-        var cam = new CrtMonitor("Camera · ESP32-CAM") { SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsStretchRatio = 1.25f };
+        var cam = new TerminalPanel("Camera · ESP32-CAM", workspace: true, scanlines: false)
+        { SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsStretchRatio = 1.2f };
         right.AddChild(cam);
         _photos = new PhotoMonitor();
-        _photos.NewPhoto += () => _camFlash = 0.18;
-        cam.Screen.AddChild(Padded(_photos, 10));
-        var tele = new CrtMonitor("Telemetry") { SizeFlagsVertical = SizeFlags.ExpandFill };
+        _photos.NewPhoto += () => _camFlash = 0.25;
+        cam.Content.AddChild(Padded(_photos, 8));
+        var tele = new TerminalPanel("Telemetry") { SizeFlagsVertical = SizeFlags.ExpandFill };
         right.AddChild(tele);
-        _telemetry = new RichTextLabel { BbcodeEnabled = true, ScrollActive = false, FitContent = false, MouseFilter = MouseFilterEnum.Ignore };
-        _telemetry.AddThemeFontOverride("normal_font", TerminalStyle.Mono);
-        _telemetry.AddThemeFontSizeOverride("normal_font_size", 15);
-        tele.Screen.AddChild(Padded(_telemetry, 12));
+        tele.Content.AddChild(BuildTelemetry());
 
-        column.AddChild(BuildBottomBar());
+        _bay = new ModuleBay();
+        column.AddChild(_bay);
+        column.AddChild(BuildStatusBar());
         AttachSession();
     }
 
@@ -98,67 +109,144 @@ public partial class TerminalView : Control
         return m;
     }
 
-    private Control BuildTopBar()
+    /// <summary>Brand header (ct-brand): wordmark with an accent span and the blinking block cursor, a sub line, then
+    /// the status dots and live readouts (KPI).</summary>
+    private Control BuildBrand()
     {
-        var bar = new HBoxContainer();
-        bar.AddThemeConstantOverride("separation", 16);
-        var title = new VBoxContainer();
-        title.AddThemeConstantOverride("separation", 2);
-        Label name = TerminalStyle.Text("SALTOPTO", TerminalStyle.Bezel, 30);
-        title.AddChild(name);
-        var stripes = new VBoxContainer();
-        stripes.AddThemeConstantOverride("separation", 2);
-        foreach (Color c in TerminalStyle.Stripes)
-            stripes.AddChild(new ColorRect { Color = c, CustomMinimumSize = new Vector2(230, 4) });
-        title.AddChild(stripes);
-        bar.AddChild(title);
-        var tapes = new VBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkCenter };
-        tapes.AddChild(TerminalStyle.LabelTape("Field terminal FT-2"));
-        tapes.AddChild(TerminalStyle.LabelTape("Unit H-01 · hopper"));
-        bar.AddChild(tapes);
-        bar.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        foreach (string lamp in new[] { "LINK", "DTOF", "CAM", "BATT", "FALL" }) bar.AddChild(Lamp(lamp));
-        var clockBox = new PanelContainer { SizeFlagsVertical = SizeFlags.ShrinkCenter };
-        StyleBoxFlat cb = TerminalStyle.Flat(TerminalStyle.Glass, 6, 3, TerminalStyle.Bezel, 6);
-        cb.ContentMarginLeft = cb.ContentMarginRight = 12;
-        clockBox.AddThemeStyleboxOverride("panel", cb);
-        _clock = TerminalStyle.Text("T+   0.0", TerminalStyle.Amber, 26);
-        clockBox.AddChild(_clock);
-        bar.AddChild(clockBox);
-        return bar;
+        var brand = new PanelContainer();
+        brand.AddThemeStyleboxOverride("panel", TerminalStyle.Box(TerminalStyle.Panel, TerminalStyle.Line2, 1, 10, 8));
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 16);
+        brand.AddChild(row);
+
+        var mark = new VBoxContainer();
+        mark.AddThemeConstantOverride("separation", 3);
+        var title = new HBoxContainer();
+        title.AddThemeConstantOverride("separation", 0);
+        title.AddChild(TerminalStyle.Text("SALTOPTO ", TerminalStyle.Type.Title, TerminalStyle.Ink, glow: true));
+        title.AddChild(TerminalStyle.Text("FT-2", TerminalStyle.Type.Title, TerminalStyle.Acc, glow: true));
+        title.AddChild(new Control { CustomMinimumSize = new Vector2(4, 0) });
+        var cursorBox = new CenterContainer();
+        _cursor = new ColorRect { Color = TerminalStyle.Acc, CustomMinimumSize = new Vector2(10, 17) };
+        cursorBox.AddChild(_cursor);
+        title.AddChild(cursorBox);
+        mark.AddChild(title);
+        mark.AddChild(TerminalStyle.Text("FIELD TERMINAL · UNIT H-01 · HOPPER", TerminalStyle.Type.Micro, TerminalStyle.Muted));
+        row.AddChild(mark);
+        row.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+
+        foreach (string d in new[] { "LINK", "DTOF", "CAM", "FALL" })
+        {
+            var box = new HBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkCenter };
+            box.AddThemeConstantOverride("separation", 6);
+            var dot = new StatusDot { SizeFlagsVertical = SizeFlags.ShrinkCenter };
+            box.AddChild(dot);
+            box.AddChild(TerminalStyle.Text(d, TerminalStyle.Type.Micro, TerminalStyle.Muted));
+            row.AddChild(box);
+            _dots[d] = dot;
+        }
+        row.AddChild(new Control { CustomMinimumSize = new Vector2(8, 0) });
+        _kpiCells = Kpi(row, "Map cells");
+        _kpiLink = Kpi(row, "RSSI dBm");
+        _kpiBatt = Kpi(row, "Battery");
+        _clock = Kpi(row, "Mission");
+        return brand;
     }
 
-    private Control Lamp(string name)
+    /// <summary>A KPI block: micro label over a glowing tabular value, a 2 px rule on the left.</summary>
+    private static Label Kpi(HBoxContainer row, string label)
     {
-        var box = new VBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkCenter };
-        box.AddThemeConstantOverride("separation", 3);
-        var holder = new CenterContainer();
-        var lamp = new Panel { CustomMinimumSize = new Vector2(22, 22) };
-        lamp.AddThemeStyleboxOverride("panel", TerminalStyle.Flat(TerminalStyle.Dim, 11, 3, TerminalStyle.Bezel));
-        holder.AddChild(lamp);
-        box.AddChild(holder);
-        box.AddChild(TerminalStyle.LabelTape(name, 11));
-        _lamps[name] = lamp;
-        return box;
+        var p = new PanelContainer { CustomMinimumSize = new Vector2(104, 0) };
+        StyleBoxFlat rule = TerminalStyle.Box(Colors.Transparent);
+        rule.BorderWidthLeft = 2;
+        rule.BorderColor = TerminalStyle.Line2;
+        rule.ContentMarginLeft = 8;
+        p.AddThemeStyleboxOverride("panel", rule);
+        var v = new VBoxContainer();
+        v.AddThemeConstantOverride("separation", 0);
+        v.AddChild(TerminalStyle.Text(label.ToUpperInvariant(), TerminalStyle.Type.Micro, TerminalStyle.Muted));
+        Label value = TerminalStyle.Text("--", TerminalStyle.Type.Kpi, TerminalStyle.Ink, glow: true);
+        v.AddChild(value);
+        p.AddChild(v);
+        row.AddChild(p);
+        return value;
     }
 
-    private void SetLamp(string name, Color c)
+    /// <summary>Floating legend for the map's height bands (workspace colours).</summary>
+    private static Control MapLegend()
     {
-        var s = (StyleBoxFlat)_lamps[name].GetThemeStylebox("panel");
-        s.BgColor = c;
-        s.ShadowColor = c with { A = c == TerminalStyle.Dim ? 0 : 0.6f };
-        s.ShadowSize = c == TerminalStyle.Dim ? 0 : 6;
+        var p = new PanelContainer();
+        p.AddThemeStyleboxOverride("panel", TerminalStyle.Box(TerminalStyle.Panel with { A = 0.94f }, TerminalStyle.Line2, 1, 8, 5));
+        p.SetAnchorsPreset(LayoutPreset.BottomLeft);
+        p.GrowVertical = GrowDirection.Begin;
+        p.OffsetLeft = 10;
+        p.OffsetBottom = -10;
+        p.OffsetTop = -10;
+        var v = new VBoxContainer();
+        v.AddThemeConstantOverride("separation", 3);
+        v.AddChild(TerminalStyle.Text("HEIGHT ABOVE FLOOR", TerminalStyle.Type.Micro, TerminalStyle.Acc));
+        string[] names = { "floor", "< 0.4 m", "< 1.0 m", "< 1.8 m", "above" };
+        for (int i = 0; i < names.Length; i++) v.AddChild(Swatch(BaseMapView.WorkspaceBands[i], names[i]));
+        v.AddChild(Swatch(BaseMapView.WorkspaceRobot, "unit (base estimate)"));
+        p.AddChild(v);
+        return p;
     }
 
-    private Control BuildBottomBar()
+    private static Control Swatch(Color c, string name)
     {
-        var bar = new HBoxContainer();
-        bar.AddThemeConstantOverride("separation", 12);
-        bar.AddChild(TerminalStyle.LabelTape("Drive"));
-        bar.AddChild(TerminalStyle.Text("WASD hop · SPACE in place · Q/E turn · SHIFT gentle · RMB on map: go there · T reset",
-            TerminalStyle.Bezel, 14));
-        bar.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        bar.AddChild(TerminalStyle.Text("F1 truth (debug) · F2 map view · LMB drag orbit · wheel zoom", TerminalStyle.HousingDark.Darkened(0.4f), 14));
+        var r = new HBoxContainer();
+        r.AddThemeConstantOverride("separation", 7);
+        r.AddChild(new ColorRect { Color = c, CustomMinimumSize = new Vector2(9, 9), SizeFlagsVertical = SizeFlags.ShrinkCenter });
+        r.AddChild(TerminalStyle.Text(name, TerminalStyle.Type.Control, TerminalStyle.WsInk));
+        return r;
+    }
+
+    private Control BuildTelemetry()
+    {
+        var grid = new GridContainer { Columns = 2 };
+        grid.AddThemeConstantOverride("h_separation", 10);
+        grid.AddThemeConstantOverride("v_separation", 5);
+        void Row(string key, bool bar)
+        {
+            Label l = TerminalStyle.Text(key, TerminalStyle.Type.Label, TerminalStyle.Muted);
+            l.CustomMinimumSize = new Vector2(44, 0);
+            l.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            grid.AddChild(l);
+            var cell = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            cell.AddThemeConstantOverride("separation", 10);
+            DashBar? b = null;
+            if (bar) { b = new DashBar { SizeFlagsVertical = SizeFlags.ShrinkCenter }; cell.AddChild(b); }
+            Label v = TerminalStyle.Text("", TerminalStyle.Type.Body, TerminalStyle.Ink);
+            cell.AddChild(v);
+            grid.AddChild(cell);
+            _rows[key] = (v, b);
+        }
+        foreach (string k in new[] { "BATT", "LINK" }) Row(k, true);
+        foreach (string k in new[] { "AIR", "UNIT", "GOTO", "MAP", "CORR", "DTOF", "CAM" }) Row(k, false);
+        return grid;
+    }
+
+    /// <summary>Status bar (ct-status): the latest report after a ">" prompt, keyboard hints in kbd frames.</summary>
+    private Control BuildStatusBar()
+    {
+        var bar = new PanelContainer();
+        bar.AddThemeStyleboxOverride("panel", TerminalStyle.Box(TerminalStyle.Panel, TerminalStyle.Line2, 1, 16, 7));
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 6);
+        bar.AddChild(row);
+        row.AddChild(TerminalStyle.Text(">", TerminalStyle.Type.Body, TerminalStyle.Acc));
+        _status = TerminalStyle.Text("", TerminalStyle.Type.Body, TerminalStyle.Ink);
+        _status.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        row.AddChild(_status);
+        foreach (var (key, what) in new[]
+                 {
+                     ("WASD", "hop"), ("SPACE", "in place"), ("Q/E", "turn"), ("RMB", "go there"), ("T", "reset"),
+                     ("F1", "truth"), ("F2", "map view"), ("F3", "scanlines"),
+                 })
+        {
+            row.AddChild(TerminalStyle.Kbd(key));
+            row.AddChild(TerminalStyle.Text(what.ToUpperInvariant() + " ", TerminalStyle.Type.Micro, TerminalStyle.Muted));
+        }
         return bar;
     }
 
@@ -167,8 +255,16 @@ public partial class TerminalView : Control
     {
         HopperDebugView? h = _level.Hopper;
         if (h is null || _photos is null) return;
-        _level.Background = new Color(0.005f, 0.01f, 0.01f);
-        if (h.MapView is { } mv) mv.Colours = BaseMapView.Palette.Phosphor;
+        _level.Background = TerminalStyle.View;
+        if (h.MapView is { } mv) mv.Colours = BaseMapView.Palette.Workspace;
+        _photosSeen = 0;
+        Report("Unit up. Map empty");
+    }
+
+    private void Report(string text)
+    {
+        _event = text;
+        _eventAt = _elapsed;
     }
 
     public override void _UnhandledInput(InputEvent e)
@@ -179,9 +275,13 @@ public partial class TerminalView : Control
             case Key.F1:
                 _level.SetTruth(!_level.TruthShown);
                 _truthWarning.Visible = _level.TruthShown;
+                Report(_level.TruthShown ? "Debug: true level shown" : "Operator view: base station map only");
                 break;
             case Key.F2:
                 _level.Hopper?.MapView?.NextMode();
+                break;
+            case Key.F3:
+                TerminalPanel.Scanlines = !TerminalPanel.Scanlines;
                 break;
             default:
                 return;
@@ -192,68 +292,97 @@ public partial class TerminalView : Control
     public override void _Process(double delta)
     {
         _elapsed += delta;
+        _cursor.Visible = (_elapsed % 1.1) < 0.55;
         HopperDebugView? h = _level.Hopper;
         if (h is null) return;
-        if (h.MapView is { Colours: not BaseMapView.Palette.Phosphor } mv) mv.Colours = BaseMapView.Palette.Phosphor;
+        if (h.MapView is { Colours: not BaseMapView.Palette.Workspace } mv) mv.Colours = BaseMapView.Palette.Workspace;
         _photos.Attach(h.Station);
-        _clock.Text = $"T+{h.World.Time,6:F1}";
-        UpdateLamps(h, delta);
+        _bay.Attach(h);
+        if (_bay.TakeReport() is { } r) Report(r);
+        UpdateReports(h);
+        _camFlash -= delta;
         _telemetryDue -= delta;
         if (_telemetryDue <= 0)
         {
             _telemetryDue = 0.1;
-            _telemetry.Text = Telemetry(h);
+            UpdateReadouts(h);
         }
+        _status.Text = _event;
         if (_shotPath != null && _elapsed >= _shotAt) TakeShot();
     }
 
-    private void UpdateLamps(HopperDebugView h, double delta)
+    private bool _wasFallen, _wasLinked = true;
+    private object? _robotSeen;
+
+    /// <summary>Present-tense reports of what just happened (ship's log voice).</summary>
+    private void UpdateReports(HopperDebugView h)
     {
         Hopper r = h.Robot;
-        RadioLink l = h.Link;
-        double now = h.World.Time;
-        bool linked = now - l.LastAckTime < 0.5;
-        SetLamp("LINK", !linked ? TerminalStyle.Red : l.PacketErrorRate > 0.3 ? TerminalStyle.Amber : TerminalStyle.Green);
-        SetLamp("DTOF", now - h.Station.LastReceiveTime < 0.5 ? TerminalStyle.Cyan : TerminalStyle.Dim);
-        _camFlash -= delta;
-        SetLamp("CAM", _camFlash > 0 ? TerminalStyle.White : r.Camera is null ? TerminalStyle.Dim : TerminalStyle.Magenta.Darkened(0.55f));
-        double soc = r.Battery.Soc;
-        SetLamp("BATT", soc > 0.4 ? TerminalStyle.Green : soc > 0.15 ? TerminalStyle.Amber : TerminalStyle.Red);
-        bool blink = (int)(_elapsed * 3) % 2 == 0;
-        SetLamp("FALL", r.Fallen && blink ? TerminalStyle.Red : TerminalStyle.Dim);
+        if (!ReferenceEquals(r, _robotSeen))
+        {
+            _robotSeen = r;
+            _photosSeen = 0;
+        }
+        if (h.Station.Photos.Count > _photosSeen)
+        {
+            _photosSeen = h.Station.Photos.Count;
+            Photo p = h.Station.Photos[^1];
+            if (_elapsed - _eventAt > 1.5) Report($"Still {p.Packet.Sequence:D4} received: {(p.Packet.AtApex ? "apex" : "standing")}, gain {p.Packet.Gain:F2}");
+        }
+        bool linked = h.World.Time - h.Link.LastAckTime < 0.5;
+        if (linked != _wasLinked) Report(linked ? "Link restored" : "Link lost: frames are queued on the unit");
+        _wasLinked = linked;
+        if (r.Fallen && !_wasFallen) Report("Unit fell: press T to reset it at the start");
+        _wasFallen = r.Fallen;
+        if (h.Paused && _event != "Simulation paused (P)") Report("Simulation paused (P)");
     }
 
-    private static string C(Color c) => c.ToHtml(false);
-
-    private static string Telemetry(HopperDebugView h)
+    private void UpdateReadouts(HopperDebugView h)
     {
         Hopper r = h.Robot;
         RadioLink l = h.Link;
         BaseStation b = h.Station;
         Matcher m = b.Matcher;
         MapCorrection corr = b.Correction;
-        string dim = C(TerminalStyle.Dim.Lightened(0.25f)), amb = C(TerminalStyle.Amber), cy = C(TerminalStyle.Cyan),
-            mg = C(TerminalStyle.Magenta), gr = C(TerminalStyle.Green), rd = C(TerminalStyle.Red);
-        var s = new StringBuilder();
-        void Row(string label, string colour, string value) => s.Append($"[color=#{dim}]{label,-6}[/color] [color=#{colour}]{value}[/color]\n");
+        double now = h.World.Time;
+        bool linked = now - l.LastAckTime < 0.5;
+
+        _clock.Text = $"T+{now:F1}";
+        _kpiBatt.Text = $"{r.Battery.Soc * 100:F0} %";
+        _kpiLink.Text = $"{l.Rssi:F0}";
+        _kpiCells.Text = $"{b.Map.Count}";
+
+        _dots["LINK"].Shown = linked ? StatusDot.State.Live : StatusDot.State.Dead;
+        _dots["DTOF"].Shown = now - b.LastReceiveTime < 0.5 ? StatusDot.State.Steady : StatusDot.State.Off;
+        _dots["CAM"].Shown = _camFlash > 0 ? StatusDot.State.Steady : StatusDot.State.Off;
+        _dots["FALL"].Shown = r.Fallen ? StatusDot.State.Dead : StatusDot.State.Off;
 
         double soc = r.Battery.Soc;
-        Row("BATT", soc > 0.4 ? gr : soc > 0.15 ? amb : rd, $"{TerminalStyle.Bar(soc)} {soc * 100,5:F1} %  {r.Battery.Voltage:F2} V  {r.Power.Total,5:F2} W");
-        double q = System.Math.Clamp((l.Rssi + 100) / 60, 0, 1);
-        bool linked = h.World.Time - l.LastAckTime < 0.5;
-        Row("LINK", !linked ? rd : l.PacketErrorRate > 0.3 ? amb : cy, $"{TerminalStyle.Bar(q)} {l.Rssi,5:F0} dBm  loss {l.PacketErrorRate * 100,3:F0} %");
-        Row("", cy, $"queue {l.Queued,4}   {l.Throughput,4:F0} kbit/s   lat {l.Latency * 1000,4:F0} ms");
-        s.Append('\n');
-        string state = r.Fallen ? "FALLEN - T to reset" : $"{r.Phase.ToString().ToUpperInvariant(),-8} hops {r.Hops,4}   apex {r.LastApex * 100,4:F0} cm";
-        Row("UNIT", r.Fallen ? rd : amb, state);
-        Row("GOTO", amb, r.Assist.State.ToString().ToUpperInvariant());
-        s.Append('\n');
-        Row("MAP", mg, $"{b.Map.Count,6} cells   matched {m.Accepted}/{m.Runs}");
-        Row("CORR", mg, $"{corr.Translation.X * 100,5:F0} {corr.Translation.Y * 100,5:F0} cm  {Mathf.RadToDeg(corr.Theta),5:F1} deg");
-        Row("DTOF", cy, $"{b.FramesReceived,6} frames   last {(r.Tof?.Last?.ValidCount ?? 0),2}/64 zones");
-        Row("CAM", mg, $"{b.Photos.Count,6} stills" + (r.Camera?.Last is { } st ? $"   gain {st.Gain:F2}  exp {st.Exposure * 1000:F1} ms" : ""));
-        if (h.Paused) s.Append($"\n[color=#{rd}]SIM PAUSED (P)[/color]");
-        return s.ToString();
+        Set("BATT", $"{soc * 100:F1} %  {r.Battery.Voltage:F2} V  {r.Power.Total:F2} W", soc < 0.15, soc);
+        Set("LINK", linked ? $"{l.Rssi:F0} dBm  loss {l.PacketErrorRate * 100:F0} %" : "no ack", !linked, (l.Rssi + 100) / 60);
+        Set("AIR", $"queue {l.Queued}  {l.Throughput:F0} kbit/s  lat {l.Latency * 1000:F0} ms", l.Queued > 200);
+        Set("UNIT", r.Fallen ? "fallen" : $"{r.Phase.ToString().ToLowerInvariant()}  hops {r.Hops}  apex {r.LastApex * 100:F0} cm", r.Fallen);
+        string togo = r.Assist.Target is { } t && b.LastFrame is PlacedFrame f
+            ? $"  {System.Math.Sqrt((t.X - f.Position.X) * (t.X - f.Position.X) + (t.Y - f.Position.Y) * (t.Y - f.Position.Y)):F2} m to go" : "";
+        Set("GOTO", r.Assist.State.ToString().ToLowerInvariant() + togo, false);
+        Set("MAP", $"{b.Map.Count} cells  matched {m.Accepted}/{m.Runs}", false);
+        Set("CORR", $"{corr.Translation.X * 100:F0} {corr.Translation.Y * 100:F0} cm  {Mathf.RadToDeg(corr.Theta):F1}°  applied {r.CorrectionsApplied}", false);
+        int z = r.Tof?.Last?.Zones ?? 8;
+        Set("DTOF", $"{b.FramesReceived} frames  {r.Tof?.Last?.ValidCount ?? 0}/{z * z} zones", false);
+        Set("CAM", $"{b.Photos.Count} stills" + (r.Camera?.Last is { } st ? $"  gain {st.Gain:F2}  exp {st.Exposure * 1000:F1} ms" : ""), false);
+    }
+
+    private void Set(string key, string value, bool bad, double? bar = null)
+    {
+        var (label, dash) = _rows[key];
+        label.Text = value;
+        label.AddThemeColorOverride("font_color", bad ? TerminalStyle.Bad : TerminalStyle.Ink);
+        label.AddThemeFontOverride("font", TerminalStyle.FontOf(bad ? TerminalStyle.Type.Button : TerminalStyle.Type.Body));
+        if (dash is not null && bar is double k)
+        {
+            dash.Value = k;
+            dash.Colour = bad ? TerminalStyle.Bad : TerminalStyle.Acc;
+        }
     }
 
     private void ReadShotArgs()

@@ -41,12 +41,12 @@ public partial class PhotoMonitor : VBoxContainer
         _big.SetAnchorsPreset(LayoutPreset.FullRect);
         _big.GuiInput += e => { if (e is InputEventMouseButton { Pressed: true }) { _held = null; Refresh(); } };
         frame.AddChild(_big);
-        _wait = TerminalStyle.Text("NO SIGNAL", TerminalStyle.Dim, 22);
+        _wait = TerminalStyle.Text("NO STILLS YET", TerminalStyle.Type.Label, TerminalStyle.WsMuted);
         _wait.SetAnchorsPreset(LayoutPreset.Center);
         _wait.GrowHorizontal = GrowDirection.Both;
         _wait.GrowVertical = GrowDirection.Both;
         frame.AddChild(_wait);
-        _caption = TerminalStyle.Text("", TerminalStyle.Amber, 14);
+        _caption = TerminalStyle.Text("", TerminalStyle.Type.Control, TerminalStyle.Ink);
         AddChild(_caption);
         _strip = new HBoxContainer { CustomMinimumSize = new Vector2(0, 46) };
         _strip.AddThemeConstantOverride("separation", 4);
@@ -63,7 +63,10 @@ public partial class PhotoMonitor : VBoxContainer
                 MouseFilter = MouseFilterEnum.Stop,
             };
             t.GuiInput += e => { if (e is InputEventMouseButton { Pressed: true }) Hold(slot); };
-            _strip.AddChild(t);
+            var frameBox = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            frameBox.AddThemeStyleboxOverride("panel", TerminalStyle.Box(TerminalStyle.View, TerminalStyle.Line2, 1, 1, 1));
+            frameBox.AddChild(t);
+            _strip.AddChild(frameBox);
             _stripSlots.Add(t);
         }
     }
@@ -110,19 +113,21 @@ public partial class PhotoMonitor : VBoxContainer
         {
             int i = _shown.Count - 1 - s; // newest first
             _stripSlots[s].Texture = i >= 0 ? _shown[i].Texture : null;
-            _stripSlots[s].Modulate = _held == i || (_held is null && s == 0) ? Colors.White : new Color(0.55f, 0.55f, 0.55f);
+            bool on = i >= 0 && (_held == i || (_held is null && s == 0));
+            _stripSlots[s].Modulate = on ? Colors.White : new Color(0.55f, 0.55f, 0.55f);
+            var box = (StyleBoxFlat)((PanelContainer)_stripSlots[s].GetParent()).GetThemeStylebox("panel");
+            box.BorderColor = on ? TerminalStyle.Acc : TerminalStyle.Line2;
         }
         if (_shown.Count == 0)
         {
             _big.Texture = null;
-            _caption.Text = "CAM  --";
+            _caption.Text = "> Camera idle";
             return;
         }
         var (photo, tex) = _shown[_held ?? _shown.Count - 1];
         _big.Texture = tex;
         var pk = photo.Packet;
-        _caption.Text = $"IMG {pk.Sequence:D4}  T+{pk.Time,6:F1}  {(pk.AtApex ? "APEX " : "STAND")}  GAIN {pk.Gain:F2}" +
-                        $"  {(pk.Led ? "LED" : "   ")}  BLUR {pk.BlurPx:F1}px" + (_held is null ? "  LIVE" : "  HOLD");
-        _caption.AddThemeColorOverride("font_color", _held is null ? TerminalStyle.Amber : TerminalStyle.Cyan);
+        _caption.Text = $"> IMG {pk.Sequence:D4} · T+{pk.Time:F1} · {(pk.AtApex ? "APEX" : "STAND")} · GAIN {pk.Gain:F2}" +
+                        (pk.Led ? " · LED" : "") + $" · BLUR {pk.BlurPx:F1} PX · " + (_held is null ? "LIVE" : "HOLD");
     }
 }

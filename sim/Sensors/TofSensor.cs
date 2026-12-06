@@ -20,7 +20,7 @@ public sealed class TofSensor
     private const double MaxRay = 4.2;
     private const int ThingMaterial = 14;
 
-    private readonly TofParams _p;
+    private TofParams _p;
     private readonly ITerrain _terrain;
     private readonly Rng _rng;
     private readonly List<Return> _returns = new(Sub * Sub);
@@ -35,8 +35,13 @@ public sealed class TofSensor
         Optics = TofOptics.From(p);
     }
 
-    public TofParams Params => _p;
-    public TofOptics Optics { get; }
+    /// <summary>Settings; the operator may change them while it runs (zones, chip, mode, integration time).</summary>
+    public TofParams Params
+    {
+        get => _p;
+        set { _p = value; Optics = TofOptics.From(value); }
+    }
+    public TofOptics Optics { get; private set; }
     /// <summary>Frame period [s]: 15 Hz for 8x8, 60 Hz for 4x4.</summary>
     public double Period => Optics.Period;
     public int Frames { get; private set; }

@@ -34,7 +34,7 @@ public sealed class Hopper : IHopperSensors
         new(-0.03, -0.02, 0.01),
     };
 
-    private readonly HopperParams _p;
+    private HopperParams _p;
     private readonly ITerrain _terrain;
     private readonly Rng _rng;
     private readonly List<RobotEvent> _events = new();
@@ -90,6 +90,24 @@ public sealed class Hopper : IHopperSensors
     public Protocol.MapCorrection? AppliedCorrection { get; private set; }
     public Protocol.MapCorrection? PendingCorrection { get; private set; }
     public int CorrectionsApplied { get; private set; }
+
+    /// <summary>The operator's settings (gait, scans, assist, dToF, camera) as they are on the robot now.</summary>
+    public RobotConfig Config => RobotConfig.From(_p);
+
+    /// <summary>New operator settings arrived over the radio: the firmware, the go-to assist, the dToF and the camera
+    /// use them from the next tick on (the hardware stays). The dToF keeps its random stream; the camera its exposure.</summary>
+    public void Configure(RobotConfig c)
+    {
+        HopperParams before = _p;
+        _p = c.ApplyTo(_p);
+        Firmware.Params = _p;
+        if (Tof is { } tof && tof.Params != _p.Tof) tof.Params = _p.Tof;
+        if (Camera is { } cam && cam.Params != _p.Camera) cam.Params = _p.Camera;
+        if (before != _p) ConfigsApplied++;
+    }
+
+    /// <summary>Settings changes applied so far.</summary>
+    public int ConfigsApplied { get; private set; }
 
     /// <summary>A correction arrived over the radio; it is applied while standing. Reference: <c>receiveCorrection</c>.</summary>
     public void ReceiveCorrection(Protocol.MapCorrection c) => PendingCorrection = c;

@@ -25,7 +25,10 @@ public enum HopSequence
 /// </summary>
 public sealed class HopperFirmware
 {
-    private readonly HopperParams _p;
+    private HopperParams _p;
+
+    /// <summary>The robot's parameters; the operator's settings may change while it runs (<see cref="Robots.Hopper.Configure"/>).</summary>
+    internal HopperParams Params { get => _p; set => _p = value; }
     private readonly PropRing _props;
     private readonly IHopperSensors _io;
 

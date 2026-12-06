@@ -55,7 +55,7 @@ public partial class HopperDebugView : Node3D
     private readonly Queue<TofFrame> _frames = new();
     private bool _cloudDirty;
     private MeshInstance3D _targetMarker = null!;
-    private readonly StandardMaterial3D _targetMaterial = new() { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Colors.Cyan };
+    private readonly StandardMaterial3D _targetMaterial = new() { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("#3fc6ff") };
 
     /// <summary>The running session (replaced on reset: read these every frame, do not keep them).</summary>
     public World World => _world;
@@ -423,9 +423,10 @@ public partial class HopperDebugView : Node3D
         _targetMarker.Position = SimConvert.ToGodot(t, floor + 0.01);
         _targetMaterial.AlbedoColor = a.State switch
         {
-            GoToState.Going => Colors.Cyan,
-            GoToState.Arrived => Colors.LimeGreen,
-            _ => Colors.OrangeRed,
+            // workspace colours of the terminal (docs/UI.md): selection, edit, error
+            GoToState.Going => new Color("#3fc6ff"),
+            GoToState.Arrived => new Color("#ffd400"),
+            _ => new Color("#ff5823"),
         };
     }
 }

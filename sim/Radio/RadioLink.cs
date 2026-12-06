@@ -222,6 +222,19 @@ public sealed class RadioLink
     public int CorrectionsReceived { get; private set; }
 
     /// <summary>Sends the correction down; true if it arrived. Reference: the downlink in <c>Sim.step</c>.</summary>
+    /// <summary>The operator's settings go down to the robot (same chance as a correction). Not in the reference
+    /// (there the settings panel writes the robot's parameters directly).</summary>
+    public bool SendCommand()
+    {
+        CommandsSent++;
+        bool ok = Rssi > -92 && _rng.NextDouble() > Math.Min(0.95, PacketErrorRate);
+        if (ok) CommandsReceived++;
+        return ok;
+    }
+
+    public int CommandsSent { get; private set; }
+    public int CommandsReceived { get; private set; }
+
     public bool SendCorrection()
     {
         CorrectionsSent++;

@@ -35,8 +35,9 @@ public partial class BaseMapView : Node3D
 
     public Mode Shown { get; private set; } = Mode.Points;
 
-    /// <summary>Lidar: smooth blue-to-yellow by height. Phosphor: hard height bands in monitor colours (terminal).</summary>
-    public enum Palette { Lidar, Phosphor }
+    /// <summary>Lidar: smooth blue-to-yellow by height. Workspace: hard height bands in the terminal's neutral
+    /// workspace colours (Cassette Terminal <c>ws-*</c>, docs/UI.md).</summary>
+    public enum Palette { Lidar, Workspace }
 
     public Palette Colours
     {
@@ -45,28 +46,30 @@ public partial class BaseMapView : Node3D
         {
             _palette = value;
             _serial = -1; // redraw the points (surface chunks take the new colours as they are updated)
-            _ghostMaterial.AlbedoColor = value == Palette.Phosphor ? PhosphorRobot : new Color(0.3f, 0.95f, 1f);
+            _ghostMaterial.AlbedoColor = value == Palette.Workspace ? WorkspaceRobot : new Color(0.3f, 0.95f, 1f);
         }
     }
     private Palette _palette = Palette.Lidar;
     private static readonly StandardMaterial3D _ghostMaterial = new() { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.3f, 0.95f, 1f) };
 
-    /// <summary>Phosphor bands, from the floor up: floor, low clutter, waist high, head high, ceiling.</summary>
-    public static readonly Color[] PhosphorBands =
+    /// <summary>Workspace bands, from the floor up: floor (ws-axis), low clutter (ws-sel), waist high (ws-dim), head
+    /// high (ws-ink), above (ws-muted).</summary>
+    public static readonly Color[] WorkspaceBands =
     {
-        new(0.07f, 0.45f, 0.55f), new(0.15f, 0.95f, 1f), new(1f, 0.69f, 0f), new(1f, 0.17f, 0.84f), new(0.96f, 0.96f, 0.96f),
+        new("#3b5468"), new("#3fc6ff"), new("#ffb020"), new("#e6edf3"), new("#7c8b99"),
     };
-    public static readonly float[] PhosphorLimits = { 0.08f, 0.4f, 1.0f, 1.8f };
-    public static readonly Color PhosphorRobot = new(0.66f, 1f, 0f);
-    public static readonly Color PhosphorPending = new(0.22f, 1f, 0.42f);
+    public static readonly float[] WorkspaceLimits = { 0.08f, 0.4f, 1.0f, 1.8f };
+    /// <summary>The unit where the base station believes it is (ws-edit) and a spin scan in progress (ws-hover).</summary>
+    public static readonly Color WorkspaceRobot = new("#ffd400");
+    public static readonly Color WorkspacePending = new("#9ad8ff");
 
     private Color ColourOf(float z, float floor)
     {
         if (_palette == Palette.Lidar) return HeightColor(z, floor);
         float h = z - floor;
-        for (int i = 0; i < PhosphorLimits.Length; i++)
-            if (h < PhosphorLimits[i]) return PhosphorBands[i];
-        return PhosphorBands[^1];
+        for (int i = 0; i < WorkspaceLimits.Length; i++)
+            if (h < WorkspaceLimits[i]) return WorkspaceBands[i];
+        return WorkspaceBands[^1];
     }
 
     public BaseMapView(BaseStation station)
@@ -171,7 +174,7 @@ public partial class BaseMapView : Node3D
                 verts.Add(SimConvert.ToGodot(pt));
         if (verts.Count == 0) { _pending.Mesh = null; return; }
         var colors = new Color[verts.Count];
-        System.Array.Fill(colors, _palette == Palette.Phosphor ? PhosphorPending : new Color(1f, 0.55f, 0.15f));
+        System.Array.Fill(colors, _palette == Palette.Workspace ? WorkspacePending : new Color(1f, 0.55f, 0.15f));
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = verts.ToArray();
