@@ -37,7 +37,22 @@ public class LinkRecoveryTests
         link.Ideal = false;
         world.Run(1);
         Assert.True(link.Rssi < -92, $"rssi {link.Rssi:F0}: still in range out there");
-        for (int i = 0; i < 1200 && (h.Recovery.State != RecoveryState.Tracking || h.Recovery.Retraces == 0); i++) world.Run(0.05);
+        // walks back in legs: never more than LegLength (plus the crumb it was heading for) without stopping to listen
+        double leg = 0, longest = 0;
+        int listens = 0;
+        RecoveryState was = h.Recovery.State;
+        Vec2 last = new(h.Position.X, h.Position.Y);
+        for (int i = 0; i < 1600 && (h.Recovery.State != RecoveryState.Tracking || h.Recovery.Retraces == 0); i++)
+        {
+            world.Run(0.05);
+            Vec2 now = new(h.Position.X, h.Position.Y);
+            if (h.Recovery.State == RecoveryState.Retracing) leg += (now - last).Length;
+            if (h.Recovery.State == RecoveryState.Listening && was != RecoveryState.Listening) { listens++; longest = System.Math.Max(longest, leg); leg = 0; }
+            was = h.Recovery.State;
+            last = now;
+        }
+        longest = System.Math.Max(longest, leg);
+        Assert.True(longest < LinkRecovery.LegLength + 1.0, $"walked {longest:F1} m back without listening");
         Assert.Equal(1, h.Recovery.Retraces);
         Assert.Equal(RecoveryState.Tracking, h.Recovery.State);
         world.Run(1);

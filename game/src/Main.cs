@@ -19,6 +19,7 @@ public partial class Main : Node
     private const string IntroScene = "res://scenes/Intro.tscn";
 
     private SoundBank _sounds = null!;
+    private MusicDirector _music = null!;
     private PlaySetup _setup = PlaySetup.Default(7);
     private Node? _screen;
     private string? _shotPath;
@@ -30,6 +31,8 @@ public partial class Main : Node
                  $"base: {typeof(Saltopto.Base.AssemblyMarker).Assembly.GetName().Name})");
         _sounds = new SoundBank { Name = "Sounds" };
         AddChild(_sounds);
+        _music = new MusicDirector { Name = "Music" };
+        AddChild(_music);
 
         string start = "menu";
         bool explicitStart = false;
@@ -61,6 +64,7 @@ public partial class Main : Node
 
     private void ShowMenu()
     {
+        _music.Play(MusicDirector.Menu);
         var menu = new MainMenu(_setup, _sounds);
         menu.Deploy += s =>
         {
@@ -78,14 +82,21 @@ public partial class Main : Node
             return;
         }
         intro.Sounds = _sounds;
+        _music.Play(MusicDirector.Intro, loop: false, fade: 0.8);
         intro.Finished += () => CallDeferred(MethodName.ShowTerminal);
         Show(intro);
     }
 
     private void ShowTerminal()
     {
-        var terminal = new TerminalView { Setup = _setup };
-        terminal.QuitToMenu += () => CallDeferred(MethodName.ShowMenu);
+        // the ambience starts as the terminal fills the window (the intro track fades out under it)
+        _music.StartAmbience();
+        var terminal = new TerminalView { Setup = _setup, Music = _music };
+        terminal.QuitToMenu += () =>
+        {
+            _music.FadeOut(0.8);
+            CallDeferred(MethodName.ShowMenu);
+        };
         Show(terminal);
     }
 

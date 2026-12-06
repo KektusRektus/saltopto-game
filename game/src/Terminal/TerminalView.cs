@@ -20,8 +20,13 @@ public partial class TerminalView : Control
 {
     /// <summary>The run chosen in the Play menu (set before the view enters the tree).</summary>
     public Saltopto.Sim.Play.PlaySetup Setup { get; set; } = Saltopto.Sim.Play.PlaySetup.Default(7);
-    /// <summary>The operator asked to leave the run (Esc).</summary>
+    /// <summary>The operator abandoned the run from the pause menu.</summary>
     public event System.Action? QuitToMenu;
+    /// <summary>Music and ambience (set by Main; null = silent).</summary>
+    public Saltopto.Game.Audio.MusicDirector? Music { get; set; }
+    private Saltopto.Game.Menu.PauseMenu? _pause;
+    private int _attacksHeard;
+    private bool _stingHit;
 
     private LevelDebugView _level = null!;
     private PhotoMonitor _photos = null!;
@@ -313,8 +318,8 @@ public partial class TerminalView : Control
             case Key.F3:
                 TerminalPanel.Scanlines = !TerminalPanel.Scanlines;
                 break;
-            case Key.Escape when QuitToMenu is not null:
-                QuitToMenu();
+            case Key.Escape:
+                SetPaused(_pause is null);
                 break;
             default:
                 return;
@@ -328,6 +333,7 @@ public partial class TerminalView : Control
         _cursor.Visible = (_elapsed % 1.1) < 0.55;
         HopperDebugView? h = _level.Hopper;
         if (h is null) return;
+        if (_pause is null) UpdateTension(h);
         if (h.MapView is { Colours: not BaseMapView.Palette.Workspace } mv) mv.Colours = BaseMapView.Palette.Workspace;
         _photos.Attach(h.Station);
         _bay.Attach(h);
@@ -447,6 +453,49 @@ public partial class TerminalView : Control
             dash.Value = k;
             dash.Colour = bad ? TerminalStyle.Bad : TerminalStyle.Acc;
         }
+    }
+
+    /// <summary>Esc: the pause menu over everything; the level (simulation, robot keys) stops while it is open.</summary>
+    private void SetPaused(bool paused)
+    {
+        if (paused == (_pause is not null)) return;
+        _level.ProcessMode = paused ? ProcessModeEnum.Disabled : ProcessModeEnum.Inherit;
+        Music?.SetPaused(paused);
+        if (paused)
+        {
+            _pause = new Saltopto.Game.Menu.PauseMenu();
+            _pause.Resume += () => SetPaused(false);
+            _pause.Abandon += () => QuitToMenu?.Invoke();
+            AddChild(_pause);
+        }
+        else
+        {
+            _pause!.QueueFree();
+            _pause = null;
+        }
+    }
+
+    /// <summary>The stalker loop while a Thing stalks the unit; the attack sting from the moment one commits to an
+    /// attack (its hit lands at the Thing's planned contact; a late start skips ahead into the track).</summary>
+    private void UpdateTension(HopperDebugView h)
+    {
+        if (Music is null) return;
+        bool stalked = false;
+        double? strike = null;
+        int attacks = 0;
+        foreach (var t in h.Things)
+        {
+            stalked |= t.State is Saltopto.Sim.Creatures.ThingState.Stalk;
+            if (t.StrikeAt is double at && (strike is null || at < strike)) strike = at;
+            attacks += t.Attacks;
+        }
+        Music.SetStalked(stalked || strike is not null);
+        double now = h.World.Time;
+        if (attacks > _attacksHeard) _stingHit = true; // after a hit the sting plays out its tail
+        else if (!Music.StingPlaying) _stingHit = false;
+        _attacksHeard = attacks;
+        if (strike is double s) Music.StartSting(Saltopto.Sim.Creatures.Thing.StrikeLead - (s - now));
+        else if (!_stingHit) Music.StopSting(); // called off before the hit
     }
 
     private void ReadArgs()

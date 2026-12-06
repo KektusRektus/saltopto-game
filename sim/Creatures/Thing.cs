@@ -51,6 +51,9 @@ public sealed class Thing
     public const double HitFleeTime = 8, HitCooldown = 45;
     /// <summary>Stalk distances: it keeps between these from the robot [m].</summary>
     public const double StalkNear = 2.2, StalkFar = 4.5;
+    /// <summary>How long before the planned contact it commits to an attack [s] (the game starts the attack music
+    /// then, so its climax lands on the hit).</summary>
+    public const double StrikeLead = 20;
 
     private readonly Terrain _terrain;
     private readonly BunkerLevel _level;
@@ -91,6 +94,9 @@ public sealed class Thing
     public int SeenCount { get; private set; }
     public bool Moving { get; private set; }
     public ThingState State { get; private set; } = ThingState.Roam;
+    /// <summary>When it means to reach the robot: set <see cref="StrikeLead"/> s ahead once it commits to an attack
+    /// (late if the robot comes within arm's reach first); null when it is not going to attack.</summary>
+    public double? StrikeAt { get; private set; }
     /// <summary>Stalking this long makes it attack [s] (drawn anew after each attack).</summary>
     public double AttackAfter { get; set; }
     /// <summary>Where it is heading (hunt: the noise or light; stalk: the hiding or peeking spot).</summary>
@@ -168,10 +174,11 @@ public sealed class Thing
     {
         Moving = false;
         bool watched = time - SeenTime < WatchHold;
-        if (time < _stunUntil) { State = ThingState.Stunned; return; }
+        if (time < _stunUntil) { State = ThingState.Stunned; StrikeAt = null; return; }
         if (time < _fleeUntil)
         {
             State = ThingState.Fleeing;
+            StrikeAt = null;
             Walk(dt, FleeSpeed, new Vec2(r.Position.X, r.Position.Y), away: true, time);
             return;
         }
@@ -214,7 +221,10 @@ public sealed class Thing
                     StartHunt(new Vec3(_lastSeenRobot.X, _lastSeenRobot.Y, 0), time);
                     break;
                 }
-                if (d < 1.3 || time - _stalkSince > AttackAfter) { State = ThingState.Attack; _goal = null; break; }
+                // commit StrikeLead s before its patience runs out; set off so that it arrives at StrikeAt
+                if (StrikeAt is null && time - _stalkSince >= AttackAfter - StrikeLead) StrikeAt = time + StrikeLead;
+                if (d < 1.3) StrikeAt = Math.Min(StrikeAt ?? double.MaxValue, time + d / (AttackSpeed * Params.Speed));
+                if (StrikeAt is double at && time >= at - d / (AttackSpeed * Params.Speed)) { State = ThingState.Attack; _goal = null; break; }
                 Stalk(dt, time, r, sees, watched, d);
                 break;
 
@@ -225,6 +235,7 @@ public sealed class Thing
                 Walk(dt, watched ? WatchedAttackSpeed : AttackSpeed, new Vec2(r.Position.X, r.Position.Y), away: false, time);
                 break;
         }
+        if (State is not (ThingState.Stalk or ThingState.Attack)) StrikeAt = null;
     }
 
     private void StartStalk(double time)

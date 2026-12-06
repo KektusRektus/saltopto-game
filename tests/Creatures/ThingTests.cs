@@ -101,6 +101,25 @@ public class ThingTests
     }
 
     [Fact]
+    public void It_commits_to_an_attack_about_twenty_seconds_before_the_hit()
+    {
+        var (world, h, th, _) = Make(3.0);
+        th.AttackAfter = 30;
+        double? warned = null, planned = null;
+        for (int i = 0; i < 700 && th.Attacks == 0; i++)
+        {
+            world.Run(0.1);
+            if (warned is null && th.StrikeAt is double at) { warned = world.Time; planned = at; }
+        }
+        Assert.Equal(1, th.Attacks);
+        Assert.NotNull(warned);
+        double lead = world.Time - warned!.Value;
+        Assert.InRange(lead, Thing.StrikeLead - 3, Thing.StrikeLead + 6);
+        Assert.InRange(world.Time - planned!.Value, -3, 6);
+        Assert.Null(th.StrikeAt); // done: fleeing
+    }
+
+    [Fact]
     public void The_strobe_freezes_it_then_drives_it_away()
     {
         var (world, h, th, _) = Make(2.5);

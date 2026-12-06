@@ -53,4 +53,5 @@ the unit's real position and how far the base station's estimate is from it. The
 Same system as the terminal: Title brand with the cursor glow, one `TerminalPanel` "Play · new operation" with
 three independent ribbon-key rows (Difficulty, Debris, Bunker size; solid fill = chosen), the site seed (◀ ▶
 random), a summary line, then `MainButton` DEPLOY ▸, a disabled EDITOR · LATER key and QUIT. Keys: Enter deploy,
-←/→ seed, Esc quit. In the terminal, Esc returns here.
+←/→ seed, Esc quit. In the terminal, Esc opens the pause menu (`PauseMenu`: RESUME ▸, ABANDON · MAIN MENU,
+QUIT; Esc again resumes); the level stops processing while it is open.
