@@ -249,7 +249,7 @@ public partial class TerminalView : Control
         row.AddChild(_status);
         foreach (var (key, what) in new[]
                  {
-                     ("WASD", "hop"), ("SPACE", "in place"), ("Q/E", "turn"), ("RMB", "go there"), ("T", "reset"),
+                     ("WASD", "hop"), ("SPACE", "in place"), ("Q/E", "turn"), ("RMB", "go there"), ("X", "relay"), ("T", "reset"),
                      ("F1", "truth"), ("F2", "map view"), ("F3", "scanlines"), ("F12", "debug"),
                  })
         {
@@ -309,6 +309,7 @@ public partial class TerminalView : Control
         _photos.Attach(h.Station);
         _bay.Attach(h);
         if (_bay.TakeReport() is { } r) Report(r);
+        if (h.RelayReport is { } rr) { Report(rr); h.RelayReport = null; }
         _debug.Apply(h);
         if (_debug.TakeReport() is { } dr) Report(dr);
         string active = _debug.ActiveSummary(h);
@@ -374,7 +375,7 @@ public partial class TerminalView : Control
 
         double soc = r.Battery.Soc;
         Set("BATT", $"{soc * 100:F1} %  {r.Battery.Voltage:F2} V  {r.Power.Total:F2} W", soc < 0.15, soc);
-        Set("LINK", linked ? $"{l.Rssi:F0} dBm  loss {l.PacketErrorRate * 100:F0} %" : "no ack", !linked, (l.Rssi + 100) / 60);
+        Set("LINK", (linked ? $"{l.Rssi:F0} dBm  loss {l.PacketErrorRate * 100:F0} %" : "no ack") + (l.Via > 0 ? $"  via R{l.Via}" : "") + $"  relays {l.RelaysLeft}", !linked, (l.Rssi + 100) / 60);
         Set("AIR", $"queue {l.Queued}  {l.Throughput:F0} kbit/s  lat {l.Latency * 1000:F0} ms", l.Queued > 200);
         Set("UNIT", r.Fallen ? "fallen" : $"{r.Phase.ToString().ToLowerInvariant()}  hops {r.Hops}  apex {r.LastApex * 100:F0} cm", r.Fallen);
         string togo = r.Assist.Target is { } t && b.LastFrame is PlacedFrame f

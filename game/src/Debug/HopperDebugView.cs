@@ -54,6 +54,8 @@ public partial class HopperDebugView : Node3D
     private readonly Queue<TofFrame> _frames = new();
     private bool _cloudDirty;
     private MeshInstance3D _targetMarker = null!;
+    private readonly List<MeshInstance3D> _relayMarkers = new();
+    private static readonly StandardMaterial3D RelayMaterial = new() { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("#9ad8ff") };
     private readonly StandardMaterial3D _targetMaterial = new() { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("#3fc6ff") };
 
     /// <summary>The running session (replaced on reset: read these every frame, do not keep them).</summary>
@@ -152,6 +154,8 @@ public partial class HopperDebugView : Node3D
         _link.Delivered = _station.Receive;
         _link.CorrectionSource = () => _station.Correction;
         _mapView?.Attach(_station);
+        foreach (MeshInstance3D m in _relayMarkers) m.QueueFree();
+        _relayMarkers.Clear();
         _tourLeg = 0;
         _tourNext = 0;
         _frames.Clear();
@@ -172,6 +176,7 @@ public partial class HopperDebugView : Node3D
         switch (key.Keycode)
         {
             case Key.T: ResetRobot(); break;
+            case Key.X: DropRelay(); break;
             case Key.P: _paused = !_paused; break;
             case Key.M: TimeScale = TimeScale == 1.0 ? 0.1 : 1.0; break;
             case Key.V: _cloud.Visible = !_cloud.Visible; break;
@@ -179,6 +184,30 @@ public partial class HopperDebugView : Node3D
             default: return;
         }
         GetViewport().SetInputAsHandled();
+    }
+
+    /// <summary>What the last relay command did (for the terminal's status line).</summary>
+    public string? RelayReport { get; set; }
+
+    /// <summary>X: the operator tells the robot to drop a relay where it stands (a command over the radio). The base
+    /// marks it where it believes the robot is.</summary>
+    public void DropRelay()
+    {
+        if (_link.RelaysLeft <= 0) { RelayReport = "No relays left on the unit"; return; }
+        if (!_link.SendCommand()) { RelayReport = "Relay command lost: no link, try again"; return; }
+        _link.DropRelay(_hopper.Position);
+        Vec3 at = _station.LastFrame?.Position ?? _hopper.Position;
+        var marker = new MeshInstance3D
+        {
+            Name = "Relay",
+            Mesh = new CylinderMesh { TopRadius = 0.0f, BottomRadius = 0.06f, Height = 0.16f, RadialSegments = 4 },
+            MaterialOverride = RelayMaterial,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Position = SimConvert.ToGodot(new Vec2(at.X, at.Y), (_station.Map.FloorZ ?? at.Z - 0.1) + 0.08),
+        };
+        AddChild(marker);
+        _relayMarkers.Add(marker);
+        RelayReport = $"Relay {_link.Relays.Count} dropped, {_link.RelaysLeft} left";
     }
 
     /// <summary>Right click: cast the mouse ray into the simulated level (Godot has no colliders here) and send the

@@ -52,6 +52,19 @@ public sealed class RadioLink
     /// <summary>Radio relays dropped by the robot (antenna positions). Bump <see cref="RelayVersion"/> after a change.</summary>
     public List<Vec3> Relays { get; } = new();
     public int RelayVersion { get; set; }
+
+    /// <summary>Relays still carried by the robot.</summary>
+    public int RelaysLeft => _p.MaxRelays - Relays.Count;
+
+    /// <summary>The robot drops a relay where it stands (antenna 6 cm above the ground); false when none are left.
+    /// Reference: <c>Sim.dropRelay</c>.</summary>
+    public bool DropRelay(Vec3 robotPosition)
+    {
+        if (Relays.Count >= _p.MaxRelays) return false;
+        Relays.Add(new Vec3(robotPosition.X, robotPosition.Y, _terrain.Height(robotPosition.X, robotPosition.Y) + 0.06));
+        RelayVersion++;
+        return true;
+    }
     /// <summary>Until this time the channel is jammed (something very close to the antenna).</summary>
     public double JamUntil { get; set; }
 

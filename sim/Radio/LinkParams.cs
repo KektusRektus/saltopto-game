@@ -26,4 +26,6 @@ public sealed record LinkParams
     public int MaxQueue { get; init; } = 6000;
     /// <summary>Radio power while transmitting [W].</summary>
     public double TxPowerDraw { get; init; } = 0.6;
+    /// <summary>Relays the robot carries and can drop behind itself. Reference: <c>relays</c>.</summary>
+    public int MaxRelays { get; init; } = 4;
 }
