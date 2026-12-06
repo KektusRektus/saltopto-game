@@ -40,6 +40,18 @@ public sealed class LaserMap
     /// <summary>Mean position of cell <paramref name="s"/> (cells in the order they appeared).</summary>
     public Vec3 this[int s] => _sum[s] * (1.0 / _count[s]);
 
+    /// <summary>Cells whose mean lies inside the box (<paramref name="min"/>, <paramref name="max"/>).</summary>
+    public int CountIn(Vec3 min, Vec3 max)
+    {
+        int n = 0;
+        for (int s = 0; s < _sum.Count; s++)
+        {
+            Vec3 p = this[s];
+            if (p.X >= min.X && p.X <= max.X && p.Y >= min.Y && p.Y <= max.Y && p.Z >= min.Z && p.Z <= max.Z) n++;
+        }
+        return n;
+    }
+
     public void Clear()
     {
         _index.Clear();

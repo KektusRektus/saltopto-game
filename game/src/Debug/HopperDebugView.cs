@@ -69,6 +69,43 @@ public partial class HopperDebugView : Node3D
     public Hopper Robot => _hopper;
     public RadioLink Link => _link;
     public Saltopto.Sim.Creatures.Thing? Thing => _thing;
+    public Saltopto.Sim.Missions.Mission Mission => _mission;
+    private Saltopto.Sim.Missions.Mission _mission = null!;
+    private double _missionClock;
+    private MeshInstance3D? _cabinetView;
+
+    /// <summary>Checks the mission twice a second (simulated time) against what the base station has.</summary>
+    private void UpdateMission()
+    {
+        if (_world.Time - _missionClock < 0.5) return;
+        _missionClock = _world.Time;
+        var was = _mission.Result;
+        _mission.Update(_world.Time, _hopper, _world.Things,
+            new Saltopto.Sim.Missions.MissionEvidence(_station.Map.FloorArea(), _station.Laser.CountIn));
+        if (was == Saltopto.Sim.Missions.MissionResult.Running && _mission.Result != was) _paused = true;
+    }
+
+    /// <summary>The cabinet in the truth view (the level's meshes were built before the mission placed it).</summary>
+    private void UpdateCabinet()
+    {
+        if (_cabinetView is null)
+        {
+            Vec3 s = Saltopto.Sim.Missions.Mission.CabinetSize;
+            _cabinetView = new MeshInstance3D
+            {
+                Name = "Cabinet",
+                Mesh = new BoxMesh { Size = new Vector3((float)s.X, (float)s.Z, (float)s.Y) },
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.25f, 0.32f, 0.28f), Roughness = 0.7f },
+            };
+            AddChild(_cabinetView);
+        }
+        Prim? cab = null;
+        foreach (Prim p in _level.Terrain.Prims) if (p.Kind == "cabinet") cab = p;
+        if (cab is null) return;
+        _cabinetView.Position = SimConvert.ToGodot(cab.Center);
+        _cabinetView.Basis = new Basis(Vector3.Up, (float)System.Math.Atan2(cab.Rotation.M10, cab.Rotation.M00));
+        _cabinetView.Visible = _truthShown;
+    }
     private Saltopto.Sim.Creatures.Thing? _thing;
     public BaseStation Station => _station;
     public bool Paused
@@ -161,6 +198,10 @@ public partial class HopperDebugView : Node3D
         _station = new BaseStation(new BaseStationParams { DisplayEveryBatches = 1, StanceFloor = true, SpinScan = true, PoseGraph = true }, MapBounds.Bunker);
         _link.Delivered = _station.Receive;
         _thing = _world.AddThing(_level, new Rng(ThingRngSeed));
+        _paused = false;
+        _mission = new Saltopto.Sim.Missions.Mission(_level, new Rng(_level.Seed * 31 + 5));
+        _missionClock = 0;
+        UpdateCabinet();
         _laserView.Attach(_station);
         _link.CorrectionSource = () => _station.Correction;
         _mapView?.Attach(_station);
@@ -464,6 +505,8 @@ public partial class HopperDebugView : Node3D
         UpdateCloud();
         UpdateTarget();
         UpdateThing();
+        UpdateMission();
+        if (_cabinetView is not null) _cabinetView.Visible = _truthShown;
         System.ReadOnlySpan<double> thrust = h.Props.Thrust;
         for (int i = 0; i < _propMaterials.Length; i++)
         {

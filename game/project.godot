@@ -18,3 +18,12 @@ config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 [dotnet]
 
 project/assembly_name="Saltopto.Game"
+
+[display]
+
+window/size/viewport_width=1760
+window/size/viewport_height=990
+window/size/window_width_override=1408
+window/size/window_height_override=792
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"

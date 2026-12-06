@@ -22,6 +22,8 @@ public partial class TerminalView : Control
     private PhotoMonitor _photos = null!;
     private ModuleBay _bay = null!;
     private DebugPanel _debug = null!;
+    private MissionPanel _mission = null!;
+    private ReviewPanel _review = null!;
     private Label _clock = null!, _kpiBatt = null!, _kpiLink = null!, _kpiCells = null!, _status = null!, _truthWarning = null!;
     private ColorRect _cursor = null!;
     private readonly Dictionary<string, StatusDot> _dots = new();
@@ -84,6 +86,11 @@ public partial class TerminalView : Control
         _truthWarning.Visible = false;
         mapArea.AddChild(_truthWarning);
         mapArea.AddChild(MapLegend());
+        var reviewBox = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
+        reviewBox.SetAnchorsPreset(LayoutPreset.FullRect);
+        _review = new ReviewPanel();
+        reviewBox.AddChild(_review);
+        mapArea.AddChild(reviewBox);
         _debug = new DebugPanel(_level);
         _debug.SetAnchorsPreset(LayoutPreset.TopRight);
         _debug.GrowHorizontal = GrowDirection.Begin;
@@ -101,6 +108,10 @@ public partial class TerminalView : Control
         _photos = new PhotoMonitor();
         _photos.NewPhoto += () => _camFlash = 0.25;
         cam.Content.AddChild(Padded(_photos, 8));
+        var mission = new TerminalPanel("Mission");
+        right.AddChild(mission);
+        _mission = new MissionPanel();
+        mission.Content.AddChild(_mission);
         var tele = new TerminalPanel("Telemetry") { SizeFlagsVertical = SizeFlags.ExpandFill };
         right.AddChild(tele);
         tele.Content.AddChild(BuildTelemetry());
@@ -268,7 +279,7 @@ public partial class TerminalView : Control
         _level.Background = TerminalStyle.View;
         if (h.MapView is { } mv) mv.Colours = BaseMapView.Palette.Workspace;
         _photosSeen = 0;
-        Report("Unit up. Map empty");
+        Report("Unit up. Find the cabinet, " + h.Mission.Hint);
     }
 
     private void Report(string text)
@@ -284,6 +295,9 @@ public partial class TerminalView : Control
         {
             case Key.F1:
                 _debug.SetTruth(!_level.TruthShown);
+                break;
+            case Key.Enter or Key.KpEnter when _review.Visible:
+                _level.NextSeed(1);
                 break;
             case Key.F12:
                 _debug.Visible = !_debug.Visible;
@@ -312,6 +326,8 @@ public partial class TerminalView : Control
         if (_bay.TakeReport() is { } r) Report(r);
         if (h.CommandReport is { } rr) { Report(rr); h.CommandReport = null; }
         _debug.Apply(h);
+        _mission.Show(h.Mission);
+        _review.Show(h);
         if (_debug.TakeReport() is { } dr) Report(dr);
         string active = _debug.ActiveSummary(h);
         _truthWarning.Visible = active.Length > 0;
@@ -357,7 +373,7 @@ public partial class TerminalView : Control
         int hits = h.Thing?.Attacks ?? 0;
         if (hits > _hitsSeen) Report("Unit hit by something. Radio dead");
         _hitsSeen = hits;
-        if (h.Paused && _event != "Simulation paused (P)") Report("Simulation paused (P)");
+        if (h.Paused && h.Mission.Result == Saltopto.Sim.Missions.MissionResult.Running && _event != "Simulation paused (P)") Report("Simulation paused (P)");
     }
 
     private void UpdateReadouts(HopperDebugView h)

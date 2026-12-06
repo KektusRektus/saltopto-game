@@ -130,6 +130,22 @@ public sealed class Mapper
     }
 
     // ---- cell evidence (read-only views) ----
+    /// <summary>Floor area the map covers [m²]: <paramref name="cell"/>-sized squares holding an occupied cell within
+    /// 10 cm of the floor. Not in the reference (mission objective).</summary>
+    public double FloorArea(double cell = 0.25)
+    {
+        if (FloorZ is not double fz) return 0;
+        var squares = new HashSet<long>();
+        for (int s = 0; s < Count; s++)
+        {
+            if (!Occupied(s)) continue;
+            Vec3 p = Position(s);
+            if (p.Z > fz + 0.1) continue;
+            squares.Add((long)Math.Floor(p.X / cell) * 1_000_003L + (long)Math.Floor(p.Y / cell));
+        }
+        return squares.Count * cell * cell;
+    }
+
     public double LogOdds(int s) => _l[s];
     public bool Occupied(int s) => _l[s] > Iso;
     public long VoxelId(int s) => _vid[s];
