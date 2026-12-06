@@ -36,12 +36,18 @@ public sealed class World
     /// <summary>Called with every new dToF frame (the link will take them from here).</summary>
     public System.Action<Hopper, TofFrame>? TofFrameReady { get; set; }
 
+    /// <summary>Called with every camera still when it is taken (truth side: the full picture).</summary>
+    public System.Action<Hopper, CameraStill>? CameraStillTaken { get; set; }
+
     /// <param name="rng">The robot's own random stream (IMU noise and biases).</param>
     /// <param name="tofRng">The dToF sensor's own random stream; null = no sensor fitted.</param>
-    public Hopper AddHopper(HopperParams p, Rng rng, Numerics.Vec2 spawn, double yaw = System.Math.PI / 2, Rng? tofRng = null)
+    /// <param name="cameraRng">The camera's own random stream; null = no camera fitted.</param>
+    public Hopper AddHopper(HopperParams p, Rng rng, Numerics.Vec2 spawn, double yaw = System.Math.PI / 2, Rng? tofRng = null,
+        Rng? cameraRng = null)
     {
         var h = new Hopper(p, Terrain, rng, spawn, yaw);
         if (tofRng != null) h.Tof = new TofSensor(p.Tof, Terrain, tofRng);
+        if (cameraRng != null) h.Camera = new CameraSensor(p.Camera, p.Tof, Terrain, cameraRng);
         _robots.Add(h);
         return h;
     }
@@ -75,6 +81,12 @@ public sealed class World
                 TofFrameReady?.Invoke(h, f);
                 h.Radio?.Push(f.ToPacket(h.ResetCount, h.AppliedCorrection, est.StanceFoot));
             }
+            if (tick && h.Camera is { } cam) ScheduleCamera(h, cam);
+            while (h.CameraOut.Count > 0 && Time >= h.CameraOut[0].Ready)
+            {
+                h.Radio?.Push(h.CameraOut[0].Packet);
+                h.CameraOut.RemoveAt(0);
+            }
             if (h.Radio is { } radio)
             {
                 if (Time - h.ChannelLastTime >= 0.05)
@@ -94,6 +106,39 @@ public sealed class World
                 if (changed && link.SendCorrection()) h.ReceiveCorrection(m);
             }
         }
+    }
+
+    /// <summary>The ESP32 times its stills itself (checked every firmware tick): one per period, at the top of a hop
+    /// (nearly still for a moment and ~1 m up, looking down) or standing, never while it would blur. While a still is
+    /// due during hopping, the firmware pauses the scan spin around the apex. Reference: <c>Sim.step</c>, photos.</summary>
+    private void ScheduleCamera(Hopper h, CameraSensor cam)
+    {
+        CameraParams p = cam.Params;
+        var est = h.Firmware.Estimator;
+        bool due = Time >= cam.BusyUntil && Time - cam.LastTime >= p.Period; // (the laser is not ported: always idle)
+        bool hopping = h.Firmware.Chaining || h.Input.Scan || h.Input.Jump || h.Input.SpinContinuous;
+        h.Input.CameraDue = due && hopping && p.SpinPause && p.When != CameraWhen.Stance;
+        if (!due || h.Tof?.Last is null) return;
+        double blur = cam.ExpectedBlur(est.Gyro.Length);
+        bool apex = p.When != CameraWhen.Stance && h.Phase == Firmware.HopPhase.Flight && System.Math.Abs(est.Velocity.Z) < 0.3
+            && MathUtil.Hypot(est.Velocity.X, est.Velocity.Y) < 0.8;
+        bool stand = (p.When == CameraWhen.Stance || (p.When == CameraWhen.Both && !hopping)) && h.Contact && h.Phase == Firmware.HopPhase.Locked;
+        if (!(apex || stand) || blur >= p.MaxBlur) return;
+        CameraStill s = cam.Capture(Time, new TofPose(h.Position, h.Attitude, h.Velocity, h.AngularVelocity), h.Phase == Firmware.HopPhase.Flight,
+            h.Position.Z - est.LastFootZ);
+        CameraStillTaken?.Invoke(h, s);
+        var packet = new CameraPacket
+        {
+            Time = Time, Sequence = cam.Captures, ThumbWidth = CameraStill.ThumbWidth, ThumbHeight = CameraStill.ThumbHeight,
+            Thumb = s.Thumb, TilesX = s.TilesX, TilesY = s.TilesY, Labels = s.Labels, Confidence = s.Confidence, Gain = s.Gain,
+            Led = s.Led, BlurPx = s.BlurPx, HorizontalFov = p.HorizontalFov, Readout = p.Readout, AtApex = s.AtApex,
+            MountPosition = h.Params.Tof.Position, Depression = h.Params.Tof.Depression, EstimatedPosition = est.Position,
+            EstimatedAttitude = est.Attitude, Gyro = est.Gyro, ResetCount = h.ResetCount, AppliedCorrection = h.AppliedCorrection,
+        };
+        double ready = Time + s.Timing.Total;
+        int i = h.CameraOut.Count;
+        while (i > 0 && h.CameraOut[i - 1].Ready > ready) i--;
+        h.CameraOut.Insert(i, (ready, packet));
     }
 
     /// <summary>Runs whole ticks for (about) <paramref name="seconds"/> of simulated time.</summary>

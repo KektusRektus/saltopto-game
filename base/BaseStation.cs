@@ -106,6 +106,24 @@ public sealed class BaseStation
     public void Receive(Packet packet, double time)
     {
         if (packet is TofPacket f) ReceiveTof(f, time);
+        else if (packet is CameraPacket c) ReceivePhoto(c, time);
+    }
+
+    /// <summary>Camera stills received so far, oldest first, each placed with the correction of its arrival.</summary>
+    public IReadOnlyList<Photo> Photos => _photos;
+    private readonly List<Photo> _photos = new();
+
+    /// <summary>Raised with every received still.</summary>
+    public event Action<Photo>? PhotoReceived;
+
+    /// <summary>Stores the still with its corrected pose. The reference also paints map cells with the photo's colours
+    /// (<c>fuseCam</c>); the base station keeps the point cloud in its own colours instead (docs/DECISIONS.md).</summary>
+    private void ReceivePhoto(CameraPacket c, double time)
+    {
+        var (p, q) = _p.ScanMatch ? Matcher.Correct(c) : (c.EstimatedPosition, c.EstimatedAttitude);
+        var photo = new Photo(c, p, q, time);
+        _photos.Add(photo);
+        PhotoReceived?.Invoke(photo);
     }
 
     /// <summary>Height error of the last batch with a stance floor fix [m] (map floor minus where the foot was placed).</summary>

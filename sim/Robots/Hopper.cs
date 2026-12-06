@@ -75,6 +75,10 @@ public sealed class Hopper : IHopperSensors
     public Sensors.TofSensor? Tof { get; internal set; }
     /// <summary>Time of the last dToF frame [s] (scheduled by <see cref="World.Step"/>).</summary>
     internal double TofLastTime { get; set; }
+    /// <summary>The ESP32-CAM, if fitted (<see cref="World.AddHopper"/>).</summary>
+    public Sensors.CameraSensor? Camera { get; internal set; }
+    /// <summary>Stills being processed on the ESP32, sent when ready (ordered by ready time).</summary>
+    internal List<(double Ready, Protocol.CameraPacket Packet)> CameraOut { get; } = new();
     /// <summary>The radio, if fitted (<see cref="World.FitRadio"/>).</summary>
     public Radio.RadioLink? Radio { get; internal set; }
     internal double ChannelLastTime { get; set; }
@@ -485,7 +489,9 @@ public sealed class Hopper : IHopperSensors
         double Pel = P.PowerFlightController + P.PowerEsp + (P.FpvOn ? P.PowerFpv : 0);
         double Ptof = P.PowerTof;
         double Prad = Radio?.Power(clock.T) ?? 0;
-        double Pcam = P.PowerCameraIdle; // camera: idle draw until the camera is ported (M6)
+        double Pcam = P.PowerCameraIdle;
+        if (Camera is { Last: { } still } cam && clock.T < cam.BusyUntil)
+            Pcam += P.PowerCameraActive + (still.Led && clock.T < cam.LastTime + still.Timing.Grab ? P.PowerCameraLed : 0);
         double Ptot = Pel + Pp + Pw + Ptof + Prad + Pcam;
         Power = new PowerBreakdown(Pel, Pp, Pw, Ptof, Prad, Pcam);
         Energy = Energy.Add(Power, dt);

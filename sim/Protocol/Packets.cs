@@ -66,3 +66,45 @@ public sealed class TofPacket : Packet
         }
     }
 }
+
+/// <summary>
+/// One camera still as sent by the robot: the 80x60 thumbnail (a ~2.5 kB JPEG on the air), the on-board vegetation
+/// label and confidence per tile, how it was exposed, and the robot's pose estimate when it was taken. The full
+/// picture stays on the robot's microSD card. Reference: the packet of <c>Camera.capture</c>.
+/// </summary>
+public sealed class CameraPacket : Packet
+{
+    /// <summary>Still number on the robot (1, 2, ...).</summary>
+    public required int Sequence { get; init; }
+    public required int ThumbWidth { get; init; }
+    public required int ThumbHeight { get; init; }
+    /// <summary>8-bit RGB, row 0 at the top.</summary>
+    public required byte[] Thumb { get; init; }
+    public required int TilesX { get; init; }
+    public required int TilesY { get; init; }
+    /// <summary>Per tile: 1 vegetation, 0 not, -1 cannot say.</summary>
+    public required sbyte[] Labels { get; init; }
+    public required float[] Confidence { get; init; }
+    /// <summary>Total gain (1 = 2 ms at unity analog gain).</summary>
+    public required double Gain { get; init; }
+    public required bool Led { get; init; }
+    /// <summary>Expected motion blur [px].</summary>
+    public required double BlurPx { get; init; }
+    public required double HorizontalFov { get; init; }
+    /// <summary>Rolling-shutter readout time [s].</summary>
+    public required double Readout { get; init; }
+    /// <summary>Taken at the top of a hop (else standing).</summary>
+    public required bool AtApex { get; init; }
+    /// <summary>Camera position in the body frame [m] and downward tilt [rad] (it sits with the dToF).</summary>
+    public required Vec3 MountPosition { get; init; }
+    public required double Depression { get; init; }
+    public required Vec3 EstimatedPosition { get; init; }
+    public required Quat EstimatedAttitude { get; init; }
+    /// <summary>Gyro [rad/s, body frame] when it was taken.</summary>
+    public required Vec3 Gyro { get; init; }
+    public required int ResetCount { get; init; }
+    public required MapCorrection? AppliedCorrection { get; init; }
+
+    /// <summary>Header, two bytes per tile and the thumbnail. Reference: <c>bytes: 16 + GX * GY * 2 + 2500</c>.</summary>
+    public override int Bytes => 16 + TilesX * TilesY * 2 + 2500;
+}

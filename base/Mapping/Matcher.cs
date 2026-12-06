@@ -198,20 +198,30 @@ public sealed class Matcher
     }
 
     /// <summary>A frame's pose in raw odometry: undoes the correction the robot had already applied.</summary>
-    public static (Vec3 P, Quat Q) Raw(TofPacket f)
+    public static (Vec3 P, Quat Q) Raw(TofPacket f) => Raw(f.EstimatedPosition, f.EstimatedAttitude, f.AppliedCorrection);
+
+    /// <summary>A pose estimate in raw odometry: undoes the correction <paramref name="applied"/> already in it.</summary>
+    public static (Vec3 P, Quat Q) Raw(Vec3 estimatedPosition, Quat estimatedAttitude, MapCorrection? applied)
     {
-        if (f.AppliedCorrection is not MapCorrection a || a.IsZero) return (f.EstimatedPosition, f.EstimatedAttitude);
+        if (applied is not MapCorrection a || a.IsZero) return (estimatedPosition, estimatedAttitude);
         double c = Math.Cos(-a.Theta), s = Math.Sin(-a.Theta);
-        Vec3 d = f.EstimatedPosition - a.Translation;
-        return (new Vec3(c * d.X - s * d.Y, s * d.X + c * d.Y, d.Z), Quat.FromAxisAngle(Vec3.UnitZ, -a.Theta) * f.EstimatedAttitude);
+        Vec3 d = estimatedPosition - a.Translation;
+        return (new Vec3(c * d.X - s * d.Y, s * d.X + c * d.Y, d.Z), Quat.FromAxisAngle(Vec3.UnitZ, -a.Theta) * estimatedAttitude);
+    }
+
+    /// <summary>A pose estimate placed with correction <paramref name="t"/>, <paramref name="theta"/>.</summary>
+    public static (Vec3 P, Quat Q) Apply(Vec3 t, double theta, Vec3 estimatedPosition, Quat estimatedAttitude, MapCorrection? applied)
+    {
+        var (p, q) = Raw(estimatedPosition, estimatedAttitude, applied);
+        double c = Math.Cos(theta), s = Math.Sin(theta);
+        return (new Vec3(c * p.X - s * p.Y + t.X, s * p.X + c * p.Y + t.Y, p.Z + t.Z), Quat.FromAxisAngle(Vec3.UnitZ, theta) * q);
     }
 
     /// <summary>The frame placed with correction <paramref name="t"/>, <paramref name="theta"/>.</summary>
     public static PlacedFrame Apply(Vec3 t, double theta, TofPacket f)
     {
-        var (p, q) = Raw(f);
-        double c = Math.Cos(theta), s = Math.Sin(theta);
-        return new PlacedFrame(f, new Vec3(c * p.X - s * p.Y + t.X, s * p.X + c * p.Y + t.Y, p.Z + t.Z), Quat.FromAxisAngle(Vec3.UnitZ, theta) * q);
+        var (p, q) = Apply(t, theta, f.EstimatedPosition, f.EstimatedAttitude, f.AppliedCorrection);
+        return new PlacedFrame(f, p, q);
     }
 
     /// <summary>A logged frame at its current placement (transform plus its height fix).</summary>
@@ -222,6 +232,9 @@ public sealed class Matcher
     }
 
     public PlacedFrame Correct(TofPacket f) => Apply(T, Theta, f);
+
+    /// <summary>A camera still's pose with the current correction.</summary>
+    public (Vec3 P, Quat Q) Correct(CameraPacket c) => Apply(T, Theta, c.EstimatedPosition, c.EstimatedAttitude, c.AppliedCorrection);
 
     /// <summary>Moves the correction up by <paramref name="dz"/> (the stance floor fix). Not in the reference.</summary>
     internal void ShiftZ(double dz) => T = new Vec3(T.X, T.Y, T.Z + dz);

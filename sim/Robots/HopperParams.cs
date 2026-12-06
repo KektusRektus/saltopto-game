@@ -123,8 +123,13 @@ public sealed record HopperParams
     public Sensors.TofParams Tof { get; init; } = new();
     /// <summary>dToF average power [W]. Reference: <c>tofPower(P)</c>.</summary>
     public double PowerTof => Sensors.TofOptics.Power(Tof);
-    /// <summary>ESP32-CAM idle power [W] until the camera is ported.</summary>
+    /// <summary>The ESP32-CAM on this robot (fitted by <see cref="World.AddHopper"/>).</summary>
+    public Sensors.CameraParams Camera { get; init; } = new();
+    /// <summary>ESP32-CAM power [W]: idle, extra while taking a still, extra for the LED while grabbing.
+    /// Reference: <c>camIdle, camPActive, camPLed</c>.</summary>
     public double PowerCameraIdle { get; init; } = 0.08;
+    public double PowerCameraActive { get; init; } = 0.45;
+    public double PowerCameraLed { get; init; } = 0.6;
 
     // ---- battery (1S LiHV)
     public double CapacityAh { get; init; } = 0.30;
