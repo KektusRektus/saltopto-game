@@ -60,6 +60,8 @@ public partial class LevelDebugView : Node3D
         if (e is not InputEventKey { Pressed: true, Echo: false } key) return;
         switch (key.Keycode)
         {
+            case Key.R or Key.C or Key.G when OperatorView:
+                break; // the terminal has its own keys (debug panel: seed, truth)
             case Key.R:
                 NextSeed(key.ShiftPressed ? -1 : 1);
                 break;

@@ -179,3 +179,19 @@ The prototype was used with a 360 or 720 degree spin in every flight (`scanSpin`
 
 Left open for after VS1. Meanwhile the operator should get manual tools to fix what the software cannot (a
 misplaced scan, a doubled wall): see ROADMAP.md.
+
+## 6. Long trips and loop closure (2026-12-06)
+`LoopClosureBenchmarkTests` (opt-in: `SALTOPTO_LOOPS=1 tools/t.sh LoopClosureBenchmark`) drives the unit along an
+open-cell route to a room 6-16 m away and back the same way, with the game's settings (stance floor, spin scans,
+pose graph, assist faces the target). Error back at the start (final xy, 2 seeds):
+
+| trip | careful (stop every 1.2 m, spins) | quick (legs of 3 m, no spins) | quick, spin at start and back home |
+|---|---|---|---|
+| 10 m | 1.5 / 0.6 cm | 12.7 / 53.4 cm | 0.2 / 0.2 cm |
+| 16 m | – | 51.9 / 11.0 cm | 0.9 cm / fell |
+
+Loop closures are tried 10-20 times per trip but never apply: the matcher registers the last ~1.2 s of frames, and
+on a quick trip those look one way down a corridor (information 0). Registering the last 2.5 m of path instead did
+not help (corridor degeneracy) and was dropped. A scan spin back at a known place does it: it registers against the
+anchor scans and the pose graph spreads the fix. So the base station now says when the unit is back near a place it
+passed long ago (`BaseStation.SpinWanted`) and the terminal asks the operator for a scan spin (C).

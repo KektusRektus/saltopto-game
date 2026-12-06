@@ -261,7 +261,7 @@ public partial class TerminalView : Control
         row.AddChild(_status);
         foreach (var (key, what) in new[]
                  {
-                     ("WASD", "hop"), ("SPACE", "in place"), ("Q/E", "turn"), ("RMB", "go there"), ("X", "relay"), ("L", "strobe"), ("Z", "laser"), ("T", "reset"),
+                     ("WASD", "hop"), ("SPACE", "in place"), ("Q/E", "turn"), ("RMB", "go there"), ("C", "scan spin"), ("X", "relay"), ("L", "strobe"), ("Z", "laser"), ("T", "reset"),
                      ("F1", "truth"), ("F2", "map view"), ("F3", "scanlines"), ("F12", "debug"),
                  })
         {
@@ -347,6 +347,7 @@ public partial class TerminalView : Control
 
     private bool _wasFallen, _wasLinked = true;
     private int _hitsSeen;
+    private bool _spinAsked;
     private object? _robotSeen;
 
     /// <summary>Present-tense reports of what just happened (ship's log voice).</summary>
@@ -370,6 +371,8 @@ public partial class TerminalView : Control
         _wasLinked = linked;
         if (r.Fallen && !_wasFallen) Report("Unit fell: press T to reset it at the start");
         _wasFallen = r.Fallen;
+        if (h.Station.SpinWanted && !_spinAsked) Report("Known place ahead: a scan spin (C) here re-anchors the unit");
+        _spinAsked = h.Station.SpinWanted;
         int hits = h.Thing?.Attacks ?? 0;
         if (hits > _hitsSeen) Report("Unit hit by something. Radio dead");
         _hitsSeen = hits;
@@ -404,7 +407,7 @@ public partial class TerminalView : Control
         string togo = r.Assist.Target is { } t && b.LastFrame is PlacedFrame f
             ? $"  {System.Math.Sqrt((t.X - f.Position.X) * (t.X - f.Position.X) + (t.Y - f.Position.Y) * (t.Y - f.Position.Y)):F2} m to go" : "";
         Set("GOTO", r.Assist.State.ToString().ToLowerInvariant() + togo, false);
-        Set("MAP", $"{b.Map.Count} cells  matched {m.Accepted}/{m.Runs}", false);
+        Set("MAP", b.SpinWanted ? "KNOWN PLACE: SCAN SPIN (C) TO RE-ANCHOR" : $"{b.Map.Count} cells  matched {m.Accepted}/{m.Runs}  anchors {b.AnchorScans}", b.SpinWanted);
         Set("CORR", $"{corr.Translation.X * 100:F0} {corr.Translation.Y * 100:F0} cm  {Mathf.RadToDeg(corr.Theta):F1}°  applied {r.CorrectionsApplied}", false);
         int z = r.Tof?.Last?.Zones ?? 8;
         Set("DTOF", $"{b.FramesReceived} frames  {r.Tof?.Last?.ValidCount ?? 0}/{z * z} zones", false);

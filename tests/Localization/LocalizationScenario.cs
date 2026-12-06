@@ -26,7 +26,7 @@ public abstract record ScenarioStep
 public readonly record struct PoseError(double Time, int Hops, double Xy, double Z, double YawDeg);
 
 public sealed record ScenarioResult(string Name, int Seed, List<PoseError> Errors, bool Fallen, int Steps, int StepsDone,
-    double MapMedian, double MapP90, int Loops, int Accepted, int Runs)
+    double MapMedian, double MapP90, int Loops, int Accepted, int Runs, string LoopNote = "")
 {
     public double MaxXy => Errors.Count == 0 ? double.NaN : Errors.Max(e => e.Xy);
     public double MaxZ => Errors.Count == 0 ? double.NaN : Errors.Max(e => Math.Abs(e.Z));
@@ -135,6 +135,7 @@ public static class LocalizationScenario
             errors.Add(new PoseError(world.Time, h.Hops, MathUtil.Hypot(e.X - p.X, e.Y - p.Y), e.Z - p.Z, dyaw));
         }
         var map = BaseStationPropertyTests.TruthError(bs.Map, level.Terrain);
-        return new ScenarioResult(name, seed, errors, h.Fallen, steps.Length, done, map.Median, map.P90, bs.Matcher.Loops, bs.Matcher.Accepted, bs.Matcher.Runs);
+        return new ScenarioResult(name, seed, errors, h.Fallen, steps.Length, done, map.Median, map.P90, bs.Matcher.Loops, bs.Matcher.Accepted, bs.Matcher.Runs,
+            $"tries {bs.Matcher.LoopTries}" + (bs.Matcher.LastLoopTry is { } lt ? $", last: ok {lt.Ok} rej {lt.Rejected} used {lt.Used}/{lt.Points} rms {lt.Rms * 100:F1} cm info {lt.Information:F0} dt {lt.Dt.Length * 100:F0} cm dth {lt.Dth * 57.3:F1}°" : ""));
     }
 }

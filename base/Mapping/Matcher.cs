@@ -175,6 +175,8 @@ public sealed class Matcher
     public int Accepted { get; private set; }
     public int Loops { get; private set; }
     public int LoopTries { get; private set; }
+    /// <summary>Path [m] where the robot was last near an old keyframe far back along the path (a loop candidate).</summary>
+    public double? LoopCandidatePath { get; private set; }
     public double Path { get; private set; }
     public MatchResult? Last { get; private set; }
     public MatchResult? LastLoopTry { get; private set; }
@@ -186,7 +188,7 @@ public sealed class Matcher
     public void Reset()
     {
         T = Vec3.Zero; Theta = 0; Batch.Clear(); RawBatch.Clear(); Runs = 0; Accepted = 0; Last = null;
-        Log.Clear(); Keys.Clear(); Path = 0; Loops = 0; LoopTries = 0; _coolS = -1e9;
+        Log.Clear(); Keys.Clear(); Path = 0; Loops = 0; LoopTries = 0; LoopCandidatePath = null; _coolS = -1e9;
         if (Graph is not null) { Graph = new PoseGraph(); _nodes.Clear(); }
     }
 
@@ -274,6 +276,7 @@ public sealed class Matcher
             if (d < bd && Math.Abs(k.C.Z - now.Z) < 0.6) { bd = d; best = j; }
         }
         if (best < 0) return null;
+        LoopCandidatePath = Path;
         LoopTries++;
         // a small map of that old stretch only (in its current placement)
         int i0 = Keys[Math.Max(0, best - 2)].I, i1 = best + 3 < Keys.Count ? Keys[best + 3].I : Log.Count;

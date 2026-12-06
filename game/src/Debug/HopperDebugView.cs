@@ -199,6 +199,7 @@ public partial class HopperDebugView : Node3D
         _link.Delivered = _station.Receive;
         _thing = _world.AddThing(_level, new Rng(ThingRngSeed));
         _paused = false;
+        _spinUntil = 0;
         _mission = new Saltopto.Sim.Missions.Mission(_level, new Rng(_level.Seed * 31 + 5));
         _missionClock = 0;
         UpdateCabinet();
@@ -230,6 +231,7 @@ public partial class HopperDebugView : Node3D
             case Key.X: DropRelay(); break;
             case Key.L: FireStrobe(); break;
             case Key.Z: LaserSweep(); break;
+            case Key.C: ScanSpin(); break;
             case Key.P: _paused = !_paused; break;
             case Key.M: TimeScale = TimeScale == 1.0 ? 0.1 : 1.0; break;
             case Key.V: _cloud.Visible = !_cloud.Visible; break;
@@ -261,6 +263,18 @@ public partial class HopperDebugView : Node3D
         AddChild(marker);
         _relayMarkers.Add(marker);
         CommandReport = $"Relay {_link.Relays.Count} dropped, {_link.RelaysLeft} left";
+    }
+
+    private double _spinUntil;
+
+    /// <summary>C: one slow turn on the spot (a command over the radio). Back at a known place it removes the drift.</summary>
+    public void ScanSpin()
+    {
+        if (_hopper.Laser is { Busy: true }) { CommandReport = "Laser sweep running"; return; }
+        if (!_link.SendCommand()) { CommandReport = "Spin command lost: no link"; return; }
+        _hopper.Assist.Cancel();
+        _spinUntil = _world.Time + 2 * System.Math.PI / 1.5;
+        CommandReport = "Scan spin";
     }
 
     /// <summary>Z: starts a laser sweep (a command over the radio); Z again during a sweep stops it.</summary>
@@ -353,6 +367,16 @@ public partial class HopperDebugView : Node3D
     private void ReadKeyboard()
     {
         HopperInput input = _hopper.Input;
+        if (_world.Time < _spinUntil)
+        {
+            // a scan spin: one slow turn on the spot (the base registers it against its anchors)
+            input.Stick = new Vec2(0, 0);
+            input.StickWorld = null;
+            input.Jump = false;
+            input.YawRate = 1.5;
+            return;
+        }
+        if (_spinUntil > 0) { input.YawRate = 0; _spinUntil = 0; }
         // `godot -- --demo-hop`: hop forward without a keyboard (screenshots, smoke runs).
         string[] args = OS.GetCmdlineUserArgs();
         if (System.Array.IndexOf(args, "--demo-hop") >= 0)

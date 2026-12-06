@@ -97,7 +97,7 @@ public sealed class BaseStation
         NewNav();
         Matcher.Reset();
         _spin.Clear(); _spinFix.Clear();
-        Anchors = null; AnchorScans = 0; _anchorNodes.Clear();
+        Anchors = null; AnchorScans = 0; _anchorNodes.Clear(); LastSpinPath = null;
         _laserLog.Clear(); Laser.Clear();
         MapGeneration++;
         _clearChunks = true; _chunkUpdates.Clear(); DisplayPoints = null; DisplaySerial++;
@@ -258,6 +258,14 @@ public sealed class BaseStation
     /// </summary>
     public Mapper? Anchors { get; private set; }
     public int AnchorScans { get; private set; }
+    /// <summary>Path [m] at the last spin scan that was trusted.</summary>
+    public double? LastSpinPath { get; private set; }
+
+    /// <summary>The robot is back near a place it passed long ago and has not spun since: a scan spin here registers
+    /// against the old scans and removes the drift (measured: 12-53 cm back to under 1 cm after a 10-16 m trip;
+    /// docs/LOCALIZATION.md). The terminal asks the operator for it. Not in the reference.</summary>
+    public bool SpinWanted => Matcher.LoopCandidatePath is double c && Matcher.Path - c < 0.8
+                              && (LastSpinPath is not double s || s < c - 1.0);
 
     /// <summary>Registers the held-back spin as one scan and inserts it; a short turn goes in batch by batch.</summary>
     private void FlushSpin()
@@ -295,6 +303,7 @@ public sealed class BaseStation
                 if (closed && Matcher.Graph is not null) RebuildAnchors(); // the frames moved with the graph
                 else foreach (PlacedFrame x in fix) Anchors.Insert(x.Packet, x.Position, x.Attitude);
                 AnchorScans++;
+                LastSpinPath = Matcher.Path;
             }
             if (anchored && Matcher.Graph is not null)
             {
