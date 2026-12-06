@@ -89,6 +89,9 @@ public sealed class CameraSensor
     public double BusyUntil { get; private set; }
     public double LastTime { get; private set; } = -9;
 
+    /// <summary>The next still is due now (the strobe went off), whatever the period.</summary>
+    public void Rush() => LastTime = -9;
+
     /// <summary>Called with the world point of every eighth pixel that sees a creature (reference: <c>sim.thingSeen</c>).</summary>
     public Action<Vec3>? CreatureSeen { get; set; }
 

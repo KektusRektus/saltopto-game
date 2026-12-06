@@ -131,6 +131,14 @@ public sealed record HopperParams
     public double PowerCameraActive { get; init; } = 0.45;
     public double PowerCameraLed { get; init; } = 0.6;
 
+    // ---- strobe payload (not in the reference): a xenon flash next to the camera
+    /// <summary>How far the flash dazzles [m].</summary>
+    public double StrobeRange { get; init; } = 4.0;
+    /// <summary>Time to recharge the flash capacitor [s].</summary>
+    public double StrobeRecharge { get; init; } = 6.0;
+    /// <summary>Draw while the capacitor charges [W] (≈ 5 J per flash).</summary>
+    public double PowerStrobe { get; init; } = 0.8;
+
     // ---- battery (1S LiHV)
     public double CapacityAh { get; init; } = 0.30;
     public double InternalResistance { get; init; } = 0.15;

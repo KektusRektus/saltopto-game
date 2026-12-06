@@ -231,7 +231,7 @@ public partial class TerminalView : Control
             _rows[key] = (v, b);
         }
         foreach (string k in new[] { "BATT", "LINK" }) Row(k, true);
-        foreach (string k in new[] { "AIR", "UNIT", "GOTO", "MAP", "CORR", "DTOF", "CAM" }) Row(k, false);
+        foreach (string k in new[] { "AIR", "UNIT", "GOTO", "MAP", "CORR", "DTOF", "CAM", "STRB" }) Row(k, false);
         return grid;
     }
 
@@ -249,7 +249,7 @@ public partial class TerminalView : Control
         row.AddChild(_status);
         foreach (var (key, what) in new[]
                  {
-                     ("WASD", "hop"), ("SPACE", "in place"), ("Q/E", "turn"), ("RMB", "go there"), ("X", "relay"), ("T", "reset"),
+                     ("WASD", "hop"), ("SPACE", "in place"), ("Q/E", "turn"), ("RMB", "go there"), ("X", "relay"), ("L", "strobe"), ("T", "reset"),
                      ("F1", "truth"), ("F2", "map view"), ("F3", "scanlines"), ("F12", "debug"),
                  })
         {
@@ -309,7 +309,7 @@ public partial class TerminalView : Control
         _photos.Attach(h.Station);
         _bay.Attach(h);
         if (_bay.TakeReport() is { } r) Report(r);
-        if (h.RelayReport is { } rr) { Report(rr); h.RelayReport = null; }
+        if (h.CommandReport is { } rr) { Report(rr); h.CommandReport = null; }
         _debug.Apply(h);
         if (_debug.TakeReport() is { } dr) Report(dr);
         string active = _debug.ActiveSummary(h);
@@ -328,6 +328,7 @@ public partial class TerminalView : Control
     }
 
     private bool _wasFallen, _wasLinked = true;
+    private int _hitsSeen;
     private object? _robotSeen;
 
     /// <summary>Present-tense reports of what just happened (ship's log voice).</summary>
@@ -338,6 +339,7 @@ public partial class TerminalView : Control
         {
             _robotSeen = r;
             _photosSeen = 0;
+            _hitsSeen = 0;
         }
         if (h.Station.Photos.Count > _photosSeen)
         {
@@ -350,6 +352,9 @@ public partial class TerminalView : Control
         _wasLinked = linked;
         if (r.Fallen && !_wasFallen) Report("Unit fell: press T to reset it at the start");
         _wasFallen = r.Fallen;
+        int hits = h.Thing?.Attacks ?? 0;
+        if (hits > _hitsSeen) Report("Unit hit by something. Radio dead");
+        _hitsSeen = hits;
         if (h.Paused && _event != "Simulation paused (P)") Report("Simulation paused (P)");
     }
 
@@ -385,6 +390,8 @@ public partial class TerminalView : Control
         Set("CORR", $"{corr.Translation.X * 100:F0} {corr.Translation.Y * 100:F0} cm  {Mathf.RadToDeg(corr.Theta):F1}°  applied {r.CorrectionsApplied}", false);
         int z = r.Tof?.Last?.Zones ?? 8;
         Set("DTOF", $"{b.FramesReceived} frames  {r.Tof?.Last?.ValidCount ?? 0}/{z * z} zones", false);
+        double charge = r.StrobeReadyAt - now;
+        Set("STRB", (charge > 0 ? $"charging {charge:F0} s" : "ready") + $"  flashes {r.StrobeFlashes}", false);
         Set("CAM", $"{b.Photos.Count} stills" + (r.Camera?.Last is { } st ? $"  gain {st.Gain:F2}  exp {st.Exposure * 1000:F1} ms" : ""), false);
     }
 

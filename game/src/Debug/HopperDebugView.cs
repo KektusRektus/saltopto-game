@@ -28,6 +28,10 @@ public partial class HopperDebugView : Node3D
     private const int TofRngSeed = 5150;
     private const int LinkRngSeed = 777;
     private const int CameraRngSeed = 6060;
+    private const int ThingRngSeed = 1313;
+    /// <summary>Drop a model scene here to replace the placeholder (origin on the floor, facing +Z).</summary>
+    private const string ThingModelPath = "res://models/thing.tscn";
+    private Node3D? _thingView;
     /// <summary>Frames of dToF points kept on screen (15 Hz: 3 s).</summary>
     private const int CloudFrames = 45;
     private const int MaxStepsPerFrame = 4000;
@@ -62,6 +66,8 @@ public partial class HopperDebugView : Node3D
     public World World => _world;
     public Hopper Robot => _hopper;
     public RadioLink Link => _link;
+    public Saltopto.Sim.Creatures.Thing? Thing => _thing;
+    private Saltopto.Sim.Creatures.Thing? _thing;
     public BaseStation Station => _station;
     public bool Paused
     {
@@ -152,6 +158,7 @@ public partial class HopperDebugView : Node3D
         _link = _world.FitRadio(_hopper, new LinkParams(), new Rng(LinkRngSeed), _level.Base);
         _station = new BaseStation(new BaseStationParams { DisplayEveryBatches = 1, StanceFloor = true, SpinScan = true, PoseGraph = true }, MapBounds.Bunker);
         _link.Delivered = _station.Receive;
+        _thing = _world.AddThing(_level, new Rng(ThingRngSeed));
         _link.CorrectionSource = () => _station.Correction;
         _mapView?.Attach(_station);
         foreach (MeshInstance3D m in _relayMarkers) m.QueueFree();
@@ -177,6 +184,7 @@ public partial class HopperDebugView : Node3D
         {
             case Key.T: ResetRobot(); break;
             case Key.X: DropRelay(); break;
+            case Key.L: FireStrobe(); break;
             case Key.P: _paused = !_paused; break;
             case Key.M: TimeScale = TimeScale == 1.0 ? 0.1 : 1.0; break;
             case Key.V: _cloud.Visible = !_cloud.Visible; break;
@@ -187,14 +195,14 @@ public partial class HopperDebugView : Node3D
     }
 
     /// <summary>What the last relay command did (for the terminal's status line).</summary>
-    public string? RelayReport { get; set; }
+    public string? CommandReport { get; set; }
 
     /// <summary>X: the operator tells the robot to drop a relay where it stands (a command over the radio). The base
     /// marks it where it believes the robot is.</summary>
     public void DropRelay()
     {
-        if (_link.RelaysLeft <= 0) { RelayReport = "No relays left on the unit"; return; }
-        if (!_link.SendCommand()) { RelayReport = "Relay command lost: no link, try again"; return; }
+        if (_link.RelaysLeft <= 0) { CommandReport = "No relays left on the unit"; return; }
+        if (!_link.SendCommand()) { CommandReport = "Relay command lost: no link, try again"; return; }
         _link.DropRelay(_hopper.Position);
         Vec3 at = _station.LastFrame?.Position ?? _hopper.Position;
         var marker = new MeshInstance3D
@@ -207,7 +215,39 @@ public partial class HopperDebugView : Node3D
         };
         AddChild(marker);
         _relayMarkers.Add(marker);
-        RelayReport = $"Relay {_link.Relays.Count} dropped, {_link.RelaysLeft} left";
+        CommandReport = $"Relay {_link.Relays.Count} dropped, {_link.RelaysLeft} left";
+    }
+
+    /// <summary>L: the strobe goes off (a command over the radio, then the capacitor recharges).</summary>
+    public void FireStrobe()
+    {
+        if (_world.Time < _hopper.StrobeReadyAt) { CommandReport = $"Strobe charging, {_hopper.StrobeReadyAt - _world.Time:F0} s"; return; }
+        if (!_link.SendCommand()) { CommandReport = "Strobe command lost: no link"; return; }
+        CommandReport = _world.FireStrobe(_hopper) ? "Strobe fired" : "Strobe did not fire";
+    }
+
+    /// <summary>The Thing in the truth view only: a placeholder (or game/models/thing.tscn) where it really is.</summary>
+    private void UpdateThing()
+    {
+        if (_thing is null) { if (_thingView is not null) _thingView.Visible = false; return; }
+        if (_thingView is null)
+        {
+            if (ResourceLoader.Exists(ThingModelPath) && GD.Load<PackedScene>(ThingModelPath) is { } scene) _thingView = scene.Instantiate<Node3D>();
+            else
+                _thingView = new MeshInstance3D
+                {
+                    Name = "ThingPlaceholder",
+                    Mesh = new CapsuleMesh { Radius = (float)Saltopto.Sim.Creatures.Thing.Radius, Height = (float)Saltopto.Sim.Creatures.Thing.Height },
+                    MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.05f, 0.04f, 0.04f), Roughness = 1 },
+                };
+            AddChild(_thingView);
+        }
+        _thingView.Visible = _truthShown;
+        Vec3 p = _thing.Position;
+        // the placeholder capsule is centred; a model scene stands on the floor
+        _thingView.Position = SimConvert.ToGodot(new Vec2(p.X, p.Y), _thingView.Name == "ThingPlaceholder" ? p.Z : 0);
+        Vec3 to = _hopper.Position - p;
+        _thingView.Rotation = new Vector3(0, Mathf.Atan2((float)to.X, (float)-to.Y), 0);
     }
 
     /// <summary>Right click: cast the mouse ray into the simulated level (Godot has no colliders here) and send the
@@ -404,6 +444,7 @@ public partial class HopperDebugView : Node3D
         }
         UpdateCloud();
         UpdateTarget();
+        UpdateThing();
         System.ReadOnlySpan<double> thrust = h.Props.Thrust;
         for (int i = 0; i < _propMaterials.Length; i++)
         {

@@ -18,7 +18,7 @@ public partial class DebugPanel : PanelContainer
     private LevelDebugView _level = null!;
     private RibbonKey _truth = null!, _radioSim = null!, _radioIdeal = null!, _battDrain = null!, _battInf = null!, _pause = null!;
     private readonly List<(double Speed, RibbonKey Key)> _speeds = new();
-    private Label _seed = null!, _error = null!, _truePos = null!;
+    private Label _seed = null!, _error = null!, _truePos = null!, _thing = null!;
     private string? _report;
 
     /// <summary>Debug: a perfect radio channel everywhere (no relays needed).</summary>
@@ -83,6 +83,8 @@ public partial class DebugPanel : PanelContainer
         _error = TerminalStyle.Text("", TerminalStyle.Type.Control, TerminalStyle.Ink);
         v.AddChild(_truePos);
         v.AddChild(_error);
+        _thing = TerminalStyle.Text("", TerminalStyle.Type.Control, TerminalStyle.Ink);
+        v.AddChild(_thing);
     }
 
     private static RibbonKey Key(string text) => new(text);
@@ -174,5 +176,8 @@ public partial class DebugPanel : PanelContainer
             _error.AddThemeColorOverride("font_color", e > 0.3 ? TerminalStyle.Bad : TerminalStyle.Ink);
         }
         else _error.Text = "base estimate: no frame yet";
+        if (h.Thing is { } th)
+            _thing.Text = $"thing {th.State.ToString().ToLowerInvariant()}  {Sim.Numerics.MathUtil.Hypot(th.Position.X - r.Position.X, th.Position.Y - r.Position.Y):F1} m  seen {th.SeenCount}  hits {th.Attacks}";
+        else _thing.Text = "thing: none in this level";
     }
 }

@@ -127,6 +127,17 @@ public sealed class Hopper : IHopperSensors
     public bool HullContact { get; private set; }
     public bool Armed { get; private set; } = true;
     public bool Fallen { get; private set; }
+
+    /// <summary>When the strobe's capacitor is charged again [s].</summary>
+    public double StrobeReadyAt { get; set; }
+    public int StrobeFlashes { get; set; }
+
+    /// <summary>Something hit the robot: velocity and angular velocity change at once (same frames as the state).</summary>
+    public void Kick(Vec3 dv, Vec3 dw)
+    {
+        Velocity += dv;
+        AngularVelocity += dw;
+    }
     public bool Broken { get; private set; }
     public bool Slipping { get; private set; }
     /// <summary>Normal force on the foot [N], and the full contact force (world).</summary>
@@ -510,6 +521,7 @@ public sealed class Hopper : IHopperSensors
         double Pcam = P.PowerCameraIdle;
         if (Camera is { Last: { } still } cam && clock.T < cam.BusyUntil)
             Pcam += P.PowerCameraActive + (still.Led && clock.T < cam.LastTime + still.Timing.Grab ? P.PowerCameraLed : 0);
+        if (clock.T < StrobeReadyAt) Pcam += P.PowerStrobe; // the payload (camera and strobe) on one line
         double Ptot = Pel + Pp + Pw + Ptof + Prad + Pcam;
         Power = new PowerBreakdown(Pel, Pp, Pw, Ptof, Prad, Pcam);
         Energy = Energy.Add(Power, dt);

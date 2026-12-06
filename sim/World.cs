@@ -46,8 +46,8 @@ public sealed class World
         Rng? cameraRng = null)
     {
         var h = new Hopper(p, Terrain, rng, spawn, yaw);
-        if (tofRng != null) h.Tof = new TofSensor(p.Tof, Terrain, tofRng);
-        if (cameraRng != null) h.Camera = new CameraSensor(p.Camera, p.Tof, Terrain, cameraRng);
+        if (tofRng != null) h.Tof = new TofSensor(p.Tof, Terrain, tofRng) { CreatureHit = ThingSeen };
+        if (cameraRng != null) h.Camera = new CameraSensor(p.Camera, p.Tof, Terrain, cameraRng) { CreatureSeen = ThingSeen };
         _robots.Add(h);
         return h;
     }
@@ -60,6 +60,54 @@ public sealed class World
         return h.Radio;
     }
 
+    private readonly List<Creatures.Thing> _things = new();
+    private double _thingClock;
+    public IReadOnlyList<Creatures.Thing> Things => _things;
+
+    /// <summary>Puts the Thing in a big room more than 9 m from the spawn (chosen with <paramref name="rng"/>, which
+    /// it keeps). Reference: the things in <c>Sim</c>'s constructor.</summary>
+    /// <param name="at">Put it here instead (tests, scripted scares).</param>
+    public Creatures.Thing? AddThing(Levels.BunkerLevel level, Rng rng, Vec2? at = null)
+    {
+        // a robot reset makes a new world on the same level: reuse the Thing prims already in the terrain
+        int reuse = -1, seen = 0;
+        for (int i = 0; i < level.Terrain.Prims.Count && reuse < 0; i++)
+            if (level.Terrain.Prims[i].Kind == "thing" && seen++ == _things.Count) reuse = i;
+        if (at is Vec2 here)
+        {
+            var placed = new Creatures.Thing(level, here, rng, reuse);
+            _things.Add(placed);
+            return placed;
+        }
+        var far = new List<Levels.Room>();
+        foreach (Levels.Room rm in level.Rooms)
+            if (rm.Big && MathUtil.Hypot(rm.Center.X - level.Spawn.X, rm.Center.Y - level.Spawn.Y) > 9) far.Add(rm);
+        if (far.Count == 0) return null;
+        Levels.Room room = far[(int)System.Math.Floor(rng.NextDouble() * far.Count)];
+        var th = new Creatures.Thing(level, room.Center, rng, reuse);
+        _things.Add(th);
+        return th;
+    }
+
+    /// <summary>A sensor return hit the Thing's material at <paramref name="p"/>.</summary>
+    private void ThingSeen(Vec3 p)
+    {
+        foreach (Creatures.Thing th in _things) th.Seen(p, Time);
+    }
+
+    /// <summary>The strobe goes off (the operator's command must already have arrived): false while it recharges.
+    /// A flash dazzles the Thing in range and line of sight, and the camera takes a still at once.</summary>
+    public bool FireStrobe(Hopper h)
+    {
+        if (Time < h.StrobeReadyAt || h.Fallen) return false;
+        h.StrobeReadyAt = Time + h.Params.StrobeRecharge;
+        h.StrobeFlashes++;
+        Vec3 from = h.Position + new Vec3(0, 0, 0.05);
+        foreach (Creatures.Thing th in _things) th.Flash(from, h.Params.StrobeRange, Time);
+        h.Camera?.Rush();
+        return true;
+    }
+
     /// <summary>Downlink period of the base station's correction [s]. Reference: <c>smUplinkPeriod</c>.</summary>
     public const double CorrectionPeriod = 0.5;
 
@@ -70,6 +118,11 @@ public sealed class World
         foreach (Hopper h in _robots) h.Step(Dt, h.Input, clock);
         Time += Dt;
         Steps++;
+        if (_things.Count > 0 && _robots.Count > 0 && Time - _thingClock >= 0.05)
+        {
+            _thingClock = Time;
+            foreach (Creatures.Thing th in _things) th.Update(0.05, Time, _robots[0]); // VS1: one robot to hunt
+        }
         foreach (Hopper h in _robots)
         {
             if (h.Tof is { } tof && Time - h.TofLastTime >= tof.Period)
