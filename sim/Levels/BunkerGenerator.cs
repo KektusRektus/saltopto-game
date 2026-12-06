@@ -43,12 +43,27 @@ public sealed class BunkerLevel
 /// Procedural bunker: 5x5 grid of rooms, a random maze of L-shaped corridors with a few loops, walls around every
 /// carved cell, a ceiling, then furniture, rubble, puddles and pipes. Reference: <c>Terrain.genBunker(seed)</c>.
 /// </summary>
+/// <summary>Layout options of a generated bunker (not in the reference; the defaults reproduce it exactly).</summary>
+/// <param name="Rooms">Rooms per side of the square grid (4 m cells).</param>
+/// <param name="Debris">Scales the chance of fallen ceiling slabs and rubble heaps per room (1 = reference).</param>
+public sealed record BunkerOptions(int Rooms = 5, double Debris = 1.0)
+{
+    /// <summary>Side of the terrain square [m]: the room grid plus a 2 m margin all round.</summary>
+    public double Size => Rooms * 4.0 + 4;
+}
+
 public static class BunkerGenerator
 {
     /// <summary>Wall height [m].</summary>
     public const double WallHeight = 2.4;
 
-    public static BunkerLevel Generate(int seed, double size = 24, double resolution = 0.05)
+    public static BunkerLevel Generate(int seed, double size = 24, double resolution = 0.05) =>
+        Generate(seed, new BunkerOptions(), size, resolution);
+
+    public static BunkerLevel Generate(int seed, BunkerOptions options, double? size = null, double resolution = 0.05) =>
+        Build(seed, options, size ?? options.Size, resolution);
+
+    private static BunkerLevel Build(int seed, BunkerOptions options, double size, double resolution)
     {
         var ter = new Terrain(size, resolution);
         var rng = new Rng(unchecked(seed * 7919 + 13));
@@ -82,10 +97,10 @@ public static class BunkerGenerator
                     open[j * n + i] = true;
         }
 
-        // Rooms on a 5x5 grid of 4 m cells.
+        // Rooms on a square grid (5x5 in the reference) of 4 m cells.
         const double C = 4.0;
-        const int nc = 5;
-        const double off = -nc * C / 2;
+        int nc = options.Rooms;
+        double off = -nc * C / 2;
         double Cen(int a) => off + (a + 0.5) * C;
         var rooms = new List<Room>();
         for (int j = 0; j < nc; j++)
@@ -219,13 +234,13 @@ public static class BunkerGenerator
                 ter.AddBox(new(p.X, p.Y, 0.42), new(1.9, 0.8, 0.05), Levels.Materials.PaintedSteel, "bed", yaw);
                 ter.AddBox(new(p.X, p.Y, 1.2), new(1.9, 0.8, 0.05), Levels.Materials.PaintedSteel, "bed", yaw);
             }
-            if (rng.NextDouble() < 0.3) // part of the ceiling came down
+            if (rng.NextDouble() < 0.3 * options.Debris) // part of the ceiling came down
             {
                 Vec2 p = InRoom(rm, 0.5);
                 ter.AddBox(new(p.X, p.Y, 0.25), new(1.2, 0.9, 0.12), Levels.Materials.Concrete, "slab", rng.NextDouble() * 3, 0.35, 0.1);
                 StampRubble(ter, p.X + 0.4, p.Y - 0.3, 0.45, 0.18, rng);
             }
-            if (rng.NextDouble() < 0.4)
+            if (rng.NextDouble() < 0.4 * options.Debris)
             {
                 Vec2 p = InRoom(rm, 0.4);
                 double r = 0.3 + rng.NextDouble() * 0.3;

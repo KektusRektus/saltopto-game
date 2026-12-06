@@ -69,7 +69,8 @@ public sealed class World
     /// <summary>Puts the Thing in a big room more than 9 m from the spawn (chosen with <paramref name="rng"/>, which
     /// it keeps). Reference: the things in <c>Sim</c>'s constructor.</summary>
     /// <param name="at">Put it here instead (tests, scripted scares).</param>
-    public Creatures.Thing? AddThing(Levels.BunkerLevel level, Rng rng, Vec2? at = null)
+    /// <param name="p">How dangerous it is (difficulty); null = the tuned defaults.</param>
+    public Creatures.Thing? AddThing(Levels.BunkerLevel level, Rng rng, Vec2? at = null, Creatures.ThingParams? p = null)
     {
         // a robot reset makes a new world on the same level: reuse the Thing prims already in the terrain
         int reuse = -1, seen = 0;
@@ -77,16 +78,22 @@ public sealed class World
             if (level.Terrain.Prims[i].Kind == "thing" && seen++ == _things.Count) reuse = i;
         if (at is Vec2 here)
         {
-            var placed = new Creatures.Thing(level, here, rng, reuse);
+            var placed = new Creatures.Thing(level, here, rng, reuse, p);
             _things.Add(placed);
             return placed;
         }
         var far = new List<Levels.Room>();
         foreach (Levels.Room rm in level.Rooms)
             if (rm.Big && MathUtil.Hypot(rm.Center.X - level.Spawn.X, rm.Center.Y - level.Spawn.Y) > 9) far.Add(rm);
+        // more than one Thing: prefer rooms nobody lives in yet (a small bunker may have no far room at all)
+        if (_things.Count > 0)
+        {
+            var empty = far.FindAll(rm => !_things.Exists(t => MathUtil.Hypot(t.Position.X - rm.Center.X, t.Position.Y - rm.Center.Y) < 1));
+            if (empty.Count > 0) far = empty;
+        }
         if (far.Count == 0) return null;
         Levels.Room room = far[(int)System.Math.Floor(rng.NextDouble() * far.Count)];
-        var th = new Creatures.Thing(level, room.Center, rng, reuse);
+        var th = new Creatures.Thing(level, room.Center, rng, reuse, p);
         _things.Add(th);
         return th;
     }

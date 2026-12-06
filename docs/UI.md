@@ -48,3 +48,9 @@ lists every switch that is on, so a screenshot never passes for the real game. S
 (`Battery.Infinite`), pause and sim speed ×0.1–×4, reset unit, previous/next bunker seed. It also shows the truth:
 the unit's real position and how far the base station's estimate is from it. The switches survive a unit reset.
 `--debug` on the command line opens it (for screenshots).
+
+## Main menu (game/src/Menu/MainMenu.cs)
+Same system as the terminal: Title brand with the cursor glow, one `TerminalPanel` "Play · new operation" with
+three independent ribbon-key rows (Difficulty, Debris, Bunker size; solid fill = chosen), the site seed (◀ ▶
+random), a summary line, then `MainButton` DEPLOY ▸, a disabled EDITOR · LATER key and QUIT. Keys: Enter deploy,
+←/→ seed, Esc quit. In the terminal, Esc returns here.

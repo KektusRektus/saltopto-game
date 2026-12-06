@@ -18,6 +18,11 @@ namespace Saltopto.Game.Terminal;
 /// </summary>
 public partial class TerminalView : Control
 {
+    /// <summary>The run chosen in the Play menu (set before the view enters the tree).</summary>
+    public Saltopto.Sim.Play.PlaySetup Setup { get; set; } = Saltopto.Sim.Play.PlaySetup.Default(7);
+    /// <summary>The operator asked to leave the run (Esc).</summary>
+    public event System.Action? QuitToMenu;
+
     private LevelDebugView _level = null!;
     private PhotoMonitor _photos = null!;
     private ModuleBay _bay = null!;
@@ -30,8 +35,6 @@ public partial class TerminalView : Control
     private readonly Dictionary<string, (Label Value, DashBar? Bar)> _rows = new();
     private double _camFlash;
     private double _telemetryDue;
-    private double _shotAt = -1;
-    private string? _shotPath;
     private bool _openDebug;
     private double _laserAt = -1;
     private double _elapsed;
@@ -41,10 +44,10 @@ public partial class TerminalView : Control
 
     public override void _Ready()
     {
-        SetAnchorsPreset(LayoutPreset.FullRect);
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); // the parent is a plain Node: fill the window
         // numbers with a decimal point, whatever the PC's language; the UI is in English
         System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
-        ReadShotArgs();
+        ReadArgs();
 
         var ground = new Panel { MouseFilter = MouseFilterEnum.Ignore };
         ground.SetAnchorsPreset(LayoutPreset.FullRect);
@@ -78,7 +81,7 @@ public partial class TerminalView : Control
         mapArea.AddChild(container);
         var viewport = new SubViewport { HandleInputLocally = true, Msaa3D = Viewport.Msaa.Disabled };
         container.AddChild(viewport);
-        _level = new LevelDebugView { OperatorView = true };
+        _level = new LevelDebugView { OperatorView = true, Setup = Setup, Seed = Setup.Seed };
         _level.Rebuilt += AttachSession;
         viewport.AddChild(_level);
         _truthWarning = TerminalStyle.Text("", TerminalStyle.Type.Legend, TerminalStyle.Bad);
@@ -310,6 +313,9 @@ public partial class TerminalView : Control
             case Key.F3:
                 TerminalPanel.Scanlines = !TerminalPanel.Scanlines;
                 break;
+            case Key.Escape when QuitToMenu is not null:
+                QuitToMenu();
+                break;
             default:
                 return;
         }
@@ -344,7 +350,6 @@ public partial class TerminalView : Control
         }
         _status.Text = _event;
         if (_laserAt >= 0 && _elapsed >= _laserAt) { _laserAt = -1; h.LaserSweep(); }
-        if (_shotPath != null && _elapsed >= _shotAt) TakeShot();
     }
 
     private bool _wasFallen, _wasLinked = true;
@@ -386,7 +391,7 @@ public partial class TerminalView : Control
                 _ => "Link back: the unit holds here",
             });
         _recoverySeen = rs;
-        int hits = h.Thing?.Attacks ?? 0;
+        int hits = System.Linq.Enumerable.Sum(h.Things, t => t.Attacks);
         if (hits > _hitsSeen) Report("Unit hit by something. Radio dead");
         _hitsSeen = hits;
         if (h.Paused && h.Mission.Result == Saltopto.Sim.Missions.MissionResult.Running && _event != "Simulation paused (P)") Report("Simulation paused (P)");
@@ -444,25 +449,12 @@ public partial class TerminalView : Control
         }
     }
 
-    private void ReadShotArgs()
+    private void ReadArgs()
     {
-        // `godot -- --shot=path.png --shot-at=8`: save a screenshot after 8 s and quit (docs, checks)
         foreach (string a in OS.GetCmdlineUserArgs())
         {
-            if (a.StartsWith("--shot=")) _shotPath = a["--shot=".Length..];
-            else if (a == "--debug") _openDebug = true;
+            if (a == "--debug") _openDebug = true;
             else if (a == "--laser") _laserAt = 2; // start a sweep after 2 s (screenshots)
-            else if (a.StartsWith("--shot-at=")) _shotAt = double.Parse(a["--shot-at=".Length..], System.Globalization.CultureInfo.InvariantCulture);
         }
-        if (_shotPath != null && _shotAt < 0) _shotAt = 6;
-    }
-
-    private void TakeShot()
-    {
-        Image img = GetViewport().GetTexture().GetImage();
-        img.SavePng(_shotPath);
-        GD.Print("screenshot saved: " + _shotPath);
-        _shotPath = null;
-        GetTree().Quit();
     }
 }

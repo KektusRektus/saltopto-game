@@ -102,7 +102,7 @@ public partial class ReviewPanel : PanelContainer
         AddThemeStyleboxOverride("panel", TerminalStyle.Box(TerminalStyle.Panel with { A = 0.97f }, ok ? TerminalStyle.Acc : TerminalStyle.Bad, 1, 18, 14));
         var r = h.Robot;
         var s = h.Station;
-        int contacts = h.Thing?.Attacks ?? 0, sightings = h.Thing?.SeenCount ?? 0;
+        int contacts = System.Linq.Enumerable.Sum(h.Things, t => t.Attacks), sightings = System.Linq.Enumerable.Sum(h.Things, t => t.SeenCount);
         var lines = new List<string>();
         if (!ok) lines.Add("> " + m.FailReason);
         foreach (Objective o in m.Objectives) lines.Add($"{(o.Done ? "[x]" : "[ ]")} {o.Text}  ({o.Note})");

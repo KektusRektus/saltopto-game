@@ -14,6 +14,12 @@ Each milestone ends with: tests green, a short demo Patrik can run, a commit tag
 | M7 | **Horror + objective** ✓ | The Thing, strobe payload, objective, battery/link/destruction failure states, after-mission review. Done 2026-12-06: Thing (placeholder model), strobe, cabinet laser scan + mapped floor objectives, battery and contact failures, review; loop closure by operator scan spins at known places. |
 | M8 | **Operator intro + VS1 build** (Patrik 2026-12-06: VS1 counts as done without M8; intro and sound later, no Windows build needed) | First-person intro (throw, walk, sit, screen goes fullscreen), sound pass, Windows build for friends, playtest notes. |
 
+## Core (after VS1, in progress)
+- [x] Main menu: Play with difficulty (Things count, speed, cooldown), debris and bunker size, site seed
+- [x] Intro cutscene (placeholder art, AnimationPlayer, sound cues) → terminal; Esc back to the menu
+- [ ] Editor (announced in the menu)
+- [ ] Sounds for the cues (docs/ASSETS.md), models for the placeholders (docs/TWEAKING.md)
+
 ## After VS1 (not now)
 Hop preview · Thing models (Patrik) at `game/models/thing.tscn` · Manual map-fix tools for the operator (drag or rotate a misplaced stretch of the map, pin a known spot; feeds the pose graph as a prior) · more enemy types · more tools and weapons · more objective types · multi-floor bunkers (layers) · acoustic
 propagation (delay, echo, reverb to the robot's microphone and to the operator) · first-person-quality animations ·

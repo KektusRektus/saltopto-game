@@ -1,0 +1,469 @@
+[gd_scene load_steps=30 format=3]
+
+[ext_resource type="Script" path="res://src/Intro/IntroCutscene.cs" id="1_intro"]
+[ext_resource type="Script" path="res://src/Intro/IntroHopper.cs" id="2_hopper"]
+[ext_resource type="Script" path="res://src/Intro/DeadTrees.cs" id="3_trees"]
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 1
+background_color = Color(0.16, 0.15, 0.14, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.36, 0.33, 0.29, 1)
+ambient_light_energy = 0.45
+tonemap_mode = 2
+fog_enabled = true
+fog_light_color = Color(0.2, 0.19, 0.17, 1)
+fog_density = 0.04
+adjustment_enabled = true
+adjustment_saturation = 0.7
+
+[sub_resource type="StandardMaterial3D" id="Mud"]
+albedo_color = Color(0.17, 0.15, 0.12, 1)
+roughness = 0.85
+
+[sub_resource type="PlaneMesh" id="GroundMesh"]
+size = Vector2(200, 200)
+
+[sub_resource type="SphereMesh" id="MoundMesh"]
+radius = 1.0
+height = 2.0
+
+[sub_resource type="StandardMaterial3D" id="Hull"]
+albedo_color = Color(0.22, 0.23, 0.19, 1)
+roughness = 0.8
+metallic = 0.3
+
+[sub_resource type="StandardMaterial3D" id="Concrete"]
+albedo_color = Color(0.36, 0.35, 0.33, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Rust"]
+albedo_color = Color(0.29, 0.2, 0.14, 1)
+roughness = 0.8
+metallic = 0.5
+
+[sub_resource type="StandardMaterial3D" id="Void"]
+shading_mode = 0
+albedo_color = Color(0, 0, 0, 1)
+
+[sub_resource type="BoxMesh" id="DoorMesh"]
+size = Vector3(1.1, 2.4, 0.1)
+
+[sub_resource type="BoxMesh" id="VoidMesh"]
+size = Vector3(2.2, 2.6, 0.05)
+
+[sub_resource type="BoxMesh" id="PostMesh"]
+size = Vector3(0.08, 1.1, 0.08)
+
+[sub_resource type="CylinderMesh" id="LidMesh"]
+top_radius = 0.46
+bottom_radius = 0.46
+height = 0.06
+
+[sub_resource type="StandardMaterial3D" id="ScreenMat"]
+shading_mode = 0
+albedo_color = Color(0.13, 0.095, 0.035, 1)
+
+[sub_resource type="QuadMesh" id="ScreenMesh"]
+size = Vector2(0.5, 0.32)
+
+[sub_resource type="BoxMesh" id="DeskMesh"]
+size = Vector3(0.8, 0.06, 0.45)
+
+[sub_resource type="ParticleProcessMaterial" id="RainProcess"]
+emission_shape = 3
+emission_box_extents = Vector3(22, 0.5, 22)
+direction = Vector3(0.08, -1, 0)
+spread = 2.0
+initial_velocity_min = 11.0
+initial_velocity_max = 14.0
+gravity = Vector3(0, -2, 0)
+collision_mode = 2
+
+[sub_resource type="StandardMaterial3D" id="RainMat"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0.62, 0.62, 0.6, 0.22)
+billboard_mode = 2
+
+[sub_resource type="QuadMesh" id="RainDrop"]
+material = SubResource("RainMat")
+size = Vector2(0.012, 0.45)
+
+[sub_resource type="Curve3D" id="RobotCurve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, 2, 0, -2.4, 0, 0, 0, 0, 0, 0, 1.3, 0, -8, 0, 0, 0, 0, 0, 0, 0.3, 0, -16, 0, 0, 0, 0, 0, 0, 0, 0, -22, 0, 0, 0, 0, 0, 0, 0, 0, -26.5),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0)
+}
+point_count = 5
+
+[sub_resource type="Animation" id="RESET"]
+length = 0.001
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Camera:position")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [Vector3(0, 1.45, 0.6)]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Camera:rotation")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [Vector3(1.4, 0, 0)]
+}
+
+[sub_resource type="Animation" id="Intro"]
+resource_name = "intro"
+length = 16.0
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Camera:position")
+tracks/0/interp = 2
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 1.6, 3.2, 12.3, 13.6, 14.2, 15.4),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [Vector3(0, 1.45, 0.6), Vector3(0, 1.45, 0.6), Vector3(0, 2.55, 0.6), Vector3(0, 2.55, 0.6), Vector3(0, 1.45, 0.6), Vector3(0, 1.45, 0.6), Vector3(0, 1.3, 0.02)]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Camera:rotation")
+tracks/1/interp = 2
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 1.6, 3.2, 7.5, 12.3, 13.6, 15.4),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [Vector3(1.4, 0, 0), Vector3(1.4, 0, 0), Vector3(-0.06, 0, 0), Vector3(-0.08, 0.05, 0), Vector3(-0.08, 0, 0), Vector3(-0.185, 0, 0), Vector3(0, 0, 0)]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("APC/HatchHinge:rotation")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 1, 1.7, 13.3, 13.8),
+"transitions": PackedFloat32Array(1, 0.5, 1, 2, 1),
+"update": 0,
+"values": [Vector3(0, 0, 0), Vector3(0, 0, 0), Vector3(1.9, 0, 0), Vector3(1.9, 0, 0), Vector3(0, 0, 0)]
+}
+tracks/3/type = "value"
+tracks/3/imported = false
+tracks/3/enabled = true
+tracks/3/path = NodePath("Robot:Progress")
+tracks/3/interp = 1
+tracks/3/loop_wrap = true
+tracks/3/keys = {
+"times": PackedFloat32Array(0, 3.6, 11.5),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 0,
+"values": [0.0, 0.0, 1.0]
+}
+tracks/4/type = "value"
+tracks/4/imported = false
+tracks/4/enabled = true
+tracks/4/path = NodePath("Overlay/Fade:color")
+tracks/4/interp = 1
+tracks/4/loop_wrap = true
+tracks/4/keys = {
+"times": PackedFloat32Array(0, 1, 14.9, 15.7),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 0,
+"values": [Color(0.047, 0.039, 0.024, 1), Color(0.047, 0.039, 0.024, 0), Color(0.047, 0.039, 0.024, 0), Color(0.047, 0.039, 0.024, 1)]
+}
+tracks/5/type = "method"
+tracks/5/imported = false
+tracks/5/enabled = true
+tracks/5/path = NodePath(".")
+tracks/5/interp = 1
+tracks/5/loop_wrap = true
+tracks/5/keys = {
+"times": PackedFloat32Array(1, 1.3, 10.9, 13.8, 13.85, 14.3),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1),
+"values": [{
+"args": ["hatch_open"],
+"method": &"Cue"
+}, {
+"args": [true],
+"method": &"Outside"
+}, {
+"args": ["door_creak"],
+"method": &"Cue"
+}, {
+"args": ["hatch_close"],
+"method": &"Cue"
+}, {
+"args": [false],
+"method": &"Outside"
+}, {
+"args": ["screen_on"],
+"method": &"Cue"
+}]
+}
+
+[sub_resource type="AnimationLibrary" id="Library"]
+_data = {
+&"RESET": SubResource("RESET"),
+&"intro": SubResource("Intro")
+}
+
+[node name="Intro" type="Node3D"]
+script = ExtResource("1_intro")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+
+[node name="Overcast" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.9, 0.6, 0)
+light_color = Color(0.75, 0.73, 0.7, 1)
+light_energy = 0.35
+shadow_enabled = true
+
+[node name="Camera" type="Camera3D" parent="."]
+position = Vector3(0, 1.45, 0.6)
+rotation = Vector3(1.4, 0, 0)
+fov = 70.0
+near = 0.03
+current = true
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+mesh = SubResource("GroundMesh")
+surface_material_override/0 = SubResource("Mud")
+
+[node name="Mounds" type="Node3D" parent="."]
+
+[node name="Mound1" type="MeshInstance3D" parent="Mounds"]
+transform = Transform3D(6, 0, 0, 0, 0.9, 0, 0, 0, 5, -9, -0.3, -9)
+mesh = SubResource("MoundMesh")
+surface_material_override/0 = SubResource("Mud")
+
+[node name="Mound2" type="MeshInstance3D" parent="Mounds"]
+transform = Transform3D(5, 0, 0, 0, 0.7, 0, 0, 0, 7, 10, -0.2, -14)
+mesh = SubResource("MoundMesh")
+surface_material_override/0 = SubResource("Mud")
+
+[node name="BunkerBerm" type="MeshInstance3D" parent="Mounds"]
+transform = Transform3D(12.6, 0, 0, 0, 6.3, 0, 0, 0, 9, 0, -2, -34)
+mesh = SubResource("MoundMesh")
+surface_material_override/0 = SubResource("Mud")
+
+[node name="DeadTrees" type="Node3D" parent="."]
+script = ExtResource("3_trees")
+Count = 46
+Seed = 3
+InnerRadius = 6.0
+OuterRadius = 45.0
+ClearStrip = 7.0
+
+[node name="Posts" type="Node3D" parent="."]
+
+[node name="Post1" type="MeshInstance3D" parent="Posts"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 0.45, -15)
+mesh = SubResource("PostMesh")
+surface_material_override/0 = SubResource("Rust")
+
+[node name="Post2" type="MeshInstance3D" parent="Posts"]
+transform = Transform3D(0.96, 0.28, 0, -0.28, 0.96, 0, 0, 0, 1, -6.5, 0.4, -15.3)
+mesh = SubResource("PostMesh")
+surface_material_override/0 = SubResource("Rust")
+
+[node name="Post3" type="MeshInstance3D" parent="Posts"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0.45, -15.1)
+mesh = SubResource("PostMesh")
+surface_material_override/0 = SubResource("Rust")
+
+[node name="Post4" type="MeshInstance3D" parent="Posts"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 0.45, -15.2)
+mesh = SubResource("PostMesh")
+surface_material_override/0 = SubResource("Rust")
+
+[node name="Post5" type="MeshInstance3D" parent="Posts"]
+transform = Transform3D(0.94, -0.34, 0, 0.34, 0.94, 0, 0, 0, 1, 6, 0.4, -14.9)
+mesh = SubResource("PostMesh")
+surface_material_override/0 = SubResource("Rust")
+
+[node name="Post6" type="MeshInstance3D" parent="Posts"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.5, 0.45, -15)
+mesh = SubResource("PostMesh")
+surface_material_override/0 = SubResource("Rust")
+
+[node name="Bunker" type="CSGCombiner3D" parent="."]
+position = Vector3(0, 0, -28)
+material_override = SubResource("Concrete")
+
+[node name="Block" type="CSGBox3D" parent="Bunker"]
+position = Vector3(0, 1.5, 0)
+size = Vector3(16, 5, 8)
+
+[node name="Doorway" type="CSGBox3D" parent="Bunker"]
+position = Vector3(0, 1.3, 3.5)
+operation = 2
+size = Vector3(2.2, 2.6, 6)
+
+[node name="Chunk1" type="CSGBox3D" parent="Bunker"]
+transform = Transform3D(0.8, 0.3, 0, -0.3, 0.8, 0.2, 0, -0.2, 0.9, -2.6, 0.2, 4.8)
+size = Vector3(0.9, 0.5, 0.7)
+
+[node name="Chunk2" type="CSGBox3D" parent="Bunker"]
+transform = Transform3D(0.7, 0, 0.5, 0, 1, 0, -0.5, 0, 0.7, 2.9, 0.15, 5.3)
+size = Vector3(0.6, 0.35, 0.8)
+
+[node name="DoorVoid" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.3, -27.45)
+mesh = SubResource("VoidMesh")
+surface_material_override/0 = SubResource("Void")
+
+[node name="DoorLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.92, -0.25, 0.3, 0.24, 0.97, 0.05, -0.3, 0.03, 0.95, -1.9, 1.1, -23.7)
+mesh = SubResource("DoorMesh")
+surface_material_override/0 = SubResource("Rust")
+
+[node name="DoorRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.92, 0.39, 0, 0, 0, 1, 0.39, -0.92, 0, 1.3, 0.06, -22.4)
+mesh = SubResource("DoorMesh")
+surface_material_override/0 = SubResource("Rust")
+
+[node name="APC" type="Node3D" parent="."]
+
+[node name="Body" type="CSGCombiner3D" parent="APC"]
+material_override = SubResource("Hull")
+
+[node name="Hull" type="CSGBox3D" parent="APC/Body"]
+position = Vector3(0, 1.25, 0)
+size = Vector3(2.6, 1.7, 5.2)
+
+[node name="Inside" type="CSGBox3D" parent="APC/Body"]
+position = Vector3(0, 1.25, 0)
+operation = 2
+size = Vector3(2.3, 1.4, 4.9)
+
+[node name="Hatch" type="CSGCylinder3D" parent="APC/Body"]
+position = Vector3(0, 2.03, 0.6)
+operation = 2
+radius = 0.42
+height = 0.4
+sides = 16
+
+[node name="WheelFL" type="CSGCylinder3D" parent="APC/Body"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, -1.35, 0.5, -1.6)
+radius = 0.5
+height = 0.4
+
+[node name="WheelFR" type="CSGCylinder3D" parent="APC/Body"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 1.35, 0.5, -1.6)
+radius = 0.5
+height = 0.4
+
+[node name="WheelBL" type="CSGCylinder3D" parent="APC/Body"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, -1.35, 0.5, 1.6)
+radius = 0.5
+height = 0.4
+
+[node name="WheelBR" type="CSGCylinder3D" parent="APC/Body"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 1.35, 0.5, 1.6)
+radius = 0.5
+height = 0.4
+
+[node name="HatchHinge" type="Node3D" parent="APC"]
+position = Vector3(0, 2.1, 1.02)
+
+[node name="Lid" type="MeshInstance3D" parent="APC/HatchHinge"]
+position = Vector3(0, 0.03, -0.42)
+mesh = SubResource("LidMesh")
+surface_material_override/0 = SubResource("Hull")
+
+[node name="Desk" type="MeshInstance3D" parent="APC"]
+position = Vector3(0, 1.08, -0.05)
+mesh = SubResource("DeskMesh")
+surface_material_override/0 = SubResource("Hull")
+
+[node name="Screen" type="MeshInstance3D" parent="APC"]
+position = Vector3(0, 1.3, -0.2)
+mesh = SubResource("ScreenMesh")
+surface_material_override/0 = SubResource("ScreenMat")
+
+[node name="ScreenText" type="Label3D" parent="APC/Screen"]
+position = Vector3(-0.22, 0.09, 0.003)
+pixel_size = 0.0011
+modulate = Color(1, 0.725, 0.122, 1)
+shaded = false
+text = "SALTOPTO FT-2 - UNIT H-01
+> LINK UP   -61 dBm
+> AWAITING FIRST FRAME_"
+font_size = 28
+horizontal_alignment = 0
+
+[node name="ScreenGlow" type="OmniLight3D" parent="APC"]
+position = Vector3(0, 1.3, 0.05)
+light_color = Color(1, 0.69, 0.2, 1)
+light_energy = 0.5
+omni_range = 2.5
+
+[node name="RainBlocker" type="GPUParticlesCollisionBox3D" parent="APC"]
+position = Vector3(0, 1.25, 0)
+size = Vector3(2.7, 1.8, 5.3)
+
+[node name="GroundBlocker" type="GPUParticlesCollisionBox3D" parent="."]
+position = Vector3(0, -1, 0)
+size = Vector3(120, 2, 120)
+
+[node name="Rain" type="GPUParticles3D" parent="."]
+position = Vector3(0, 14, -6)
+amount = 6000
+lifetime = 1.4
+visibility_aabb = AABB(-25, -16, -25, 50, 18, 50)
+process_material = SubResource("RainProcess")
+draw_pass_1 = SubResource("RainDrop")
+
+[node name="RobotPath" type="Path3D" parent="."]
+curve = SubResource("RobotCurve")
+
+[node name="Robot" type="Node3D" parent="."]
+script = ExtResource("2_hopper")
+PathNode = NodePath("../RobotPath")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+libraries = {
+&"": SubResource("Library")
+}
+
+[node name="Overlay" type="CanvasLayer" parent="."]
+
+[node name="Fade" type="ColorRect" parent="Overlay"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.047, 0.039, 0.024, 1)
+
+[node name="SkipHint" type="Label" parent="Overlay"]
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -220.0
+offset_top = -40.0
+offset_right = -16.0
+offset_bottom = -14.0
+theme_override_colors/font_color = Color(0.58, 0.4, 0, 0.8)
+text = "> any key to skip"
+horizontal_alignment = 2

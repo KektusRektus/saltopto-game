@@ -30,6 +30,12 @@ public enum ThingState
 /// cover and peeks out, ducks back when a sensor catches it, and only attacks after stalking for a while. After a hit or
 /// the strobe it runs and keeps away for a long time. Own random stream.
 /// </summary>
+/// <summary>How dangerous a Thing is (the play setup's difficulty). 1 = the tuned values in <see cref="Thing"/>.</summary>
+/// <param name="Speed">Scales every walking speed.</param>
+/// <param name="Cooldown">Scales how long it leaves the robot alone: after the strobe, after a hit, and how long it
+/// stalks before it attacks.</param>
+public sealed record ThingParams(double Speed = 1.0, double Cooldown = 1.0);
+
 public sealed class Thing
 {
     public const double Radius = 0.2, Height = 1.5;
@@ -61,8 +67,9 @@ public sealed class Thing
 
     /// <param name="reuse">Index of a "thing" prim left in the terrain by an earlier world (a robot reset keeps the
     /// level): moved here instead of adding another; -1 = add one.</param>
-    public Thing(BunkerLevel level, Vec2 position, Rng rng, int reuse = -1)
+    public Thing(BunkerLevel level, Vec2 position, Rng rng, int reuse = -1, ThingParams? p = null)
     {
+        Params = p ?? new ThingParams();
         _level = level;
         _terrain = level.Terrain;
         _rng = rng;
@@ -73,9 +80,10 @@ public sealed class Thing
             _terrain.MovePrim(_prim, c);
         }
         else _prim = _terrain.AddCylinder(c, new Vec3(0, 0, 1), Radius, Height, Materials.Unknown, "thing");
-        AttackAfter = 25 + 20 * _rng.NextDouble();
+        AttackAfter = (25 + 20 * _rng.NextDouble()) * Params.Cooldown;
     }
 
+    public ThingParams Params { get; }
     public Vec3 Position => _terrain.Prims[_prim].Center;
     public double SeenTime { get; private set; } = -9;
     public int Attacks { get; private set; }
@@ -150,7 +158,7 @@ public sealed class Thing
         if (Flat(from) > range || !LineOfSight(from)) return false;
         _stunUntil = time + StunTime;
         _fleeUntil = _stunUntil + FleeTime;
-        _cooldownUntil = _fleeUntil + StrobeCooldown;
+        _cooldownUntil = _fleeUntil + StrobeCooldown * Params.Cooldown;
         _goal = null;
         return true;
     }
@@ -292,9 +300,9 @@ public sealed class Thing
         r.Kick(new Vec3(-tx / d * 1.5, -ty / d * 1.5, 1.2), new Vec3(8 * (_rng.NextDouble() - 0.5), 8 * (_rng.NextDouble() - 0.5), 6));
         if (r.Radio is { } radio) radio.JamUntil = time + JamTime;
         Attacks++;
-        AttackAfter = 25 + 20 * _rng.NextDouble();
+        AttackAfter = (25 + 20 * _rng.NextDouble()) * Params.Cooldown;
         _fleeUntil = time + HitFleeTime;
-        _cooldownUntil = _fleeUntil + HitCooldown;
+        _cooldownUntil = _fleeUntil + HitCooldown * Params.Cooldown;
         State = ThingState.Fleeing;
         _goal = null;
     }
@@ -332,6 +340,7 @@ public sealed class Thing
     /// <summary>One step along the flow field: downhill towards <paramref name="goal"/>, or uphill away from it.</summary>
     private void Walk(double dt, double speed, Vec2 goal, bool away, double time)
     {
+        speed *= Params.Speed;
         Vec3 p = Position;
         double tx = goal.X - p.X, ty = goal.Y - p.Y, d = MathUtil.Hypot(tx, ty);
         Vec2 dir = d > 1e-6 ? new Vec2(tx / d, ty / d) : new Vec2(0, 0);

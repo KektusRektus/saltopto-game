@@ -40,6 +40,25 @@ game/assets/audio/world/        world events: impacts, explosions, the creatures
 - File names: `<what>_<detail>_<nn>`; lowercase, underscores.
 - Real recordings of real parts (N20 gearmotor, ratchet click, small props) are ideal; a contact microphone helps.
 
+### Sound cues the game already calls
+Drop a file with this name (`.wav`, `.ogg` or `.mp3`) into any of `game/assets/audio/robot|terminal|world|ui/` and
+it plays; numbered variants (`hop_land_01.wav`, `hop_land_02.wav`...) are picked at random. Missing files are
+skipped silently. Loops: tick **Loop** in Godot's Import dock. The list lives in `SoundBank.Cues`
+(`game/src/Audio/SoundBank.cs`); the bus is the volume group in Godot's Audio panel.
+
+| Cue | Bus | When |
+|---|---|---|
+| `ui_move` | Ui | menu: an option changes (short relay click) |
+| `ui_confirm` | Ui | menu: Deploy pressed (heavier switch) |
+| `rain_loop` | Ambience | intro: steady rain outside the APC (loop; muffled while the hatch is shut) |
+| `wind_loop` | Ambience | intro: low wind over the field (loop) |
+| `engine_idle_loop` | Ambience | intro: the APC's diesel idling (loop) |
+| `hatch_open` | Sfx | intro: the roof hatch is pushed open |
+| `hatch_close` | Sfx | intro: the hatch slams shut |
+| `hop_land` | Sfx | intro: the robot lands a hop (3D, at the robot) |
+| `door_creak` | Sfx | intro: the wrecked bunker door as the robot passes |
+| `screen_on` | Sfx | intro: the operator's screen hums up |
+
 ## Licences of third-party material
 Only CC0, or CC BY / CC BY-SA with an entry in `CREDITS.md` (file, author, source URL, licence). Nothing with
 "no redistribution" or "personal use only" terms.

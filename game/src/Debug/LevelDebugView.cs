@@ -15,6 +15,8 @@ namespace Saltopto.Game.Debug;
 public partial class LevelDebugView : Node3D
 {
     [Export] public int Seed = 7;
+    /// <summary>The run's settings from the Play menu (size, debris, difficulty); the seed above wins.</summary>
+    public Saltopto.Sim.Play.PlaySetup Setup { get; set; } = Saltopto.Sim.Play.PlaySetup.Default(7);
     /// <summary>Start with the true level hidden (only the base station's map) and without the help text.</summary>
     [Export] public bool OperatorView;
 
@@ -104,7 +106,7 @@ public partial class LevelDebugView : Node3D
         AddChild(_levelRoot);
 
         ulong t0 = Time.GetTicksUsec();
-        BunkerLevel level = BunkerGenerator.Generate(Seed);
+        BunkerLevel level = BunkerGenerator.Generate(Seed, Setup.Bunker);
         ulong t1 = Time.GetTicksUsec();
 
         MeshInstance3D field = BuildHeightfield(level.Terrain);
@@ -120,7 +122,7 @@ public partial class LevelDebugView : Node3D
         }
         AddMarker(level.Terrain, level.Spawn, new Color(0.2f, 1f, 0.3f), "spawn");
         AddMarker(level.Terrain, level.Base, new Color(1f, 0.25f, 0.2f), "way in");
-        _hopper = new HopperDebugView(level, _camera) { HudVisible = !OperatorView };
+        _hopper = new HopperDebugView(level, _camera, Setup.Difficulty) { HudVisible = !OperatorView };
         _levelRoot.AddChild(_hopper);
         ApplyTruthVisibility();
         ApplyCameraMode();

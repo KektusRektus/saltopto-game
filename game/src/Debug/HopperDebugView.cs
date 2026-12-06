@@ -50,7 +50,7 @@ public partial class HopperDebugView : Node3D
     }
     /// <summary>Drop a model scene here to replace the placeholder (origin on the floor, facing +Z).</summary>
     private const string ThingModelPath = "res://models/thing.tscn";
-    private Node3D? _thingView;
+    private readonly List<Node3D> _thingViews = new();
     /// <summary>Frames of dToF points kept on screen (15 Hz: 3 s).</summary>
     private const int CloudFrames = 45;
     private const int MaxStepsPerFrame = 4000;
@@ -86,7 +86,9 @@ public partial class HopperDebugView : Node3D
     public World World => _world;
     public Hopper Robot => _hopper;
     public RadioLink Link => _link;
-    public Saltopto.Sim.Creatures.Thing? Thing => _thing;
+    /// <summary>The first Thing (debug panel); all of them are in <see cref="Things"/>.</summary>
+    public Saltopto.Sim.Creatures.Thing? Thing => _world.Things.Count > 0 ? _world.Things[0] : null;
+    public IReadOnlyList<Saltopto.Sim.Creatures.Thing> Things => _world.Things;
     public Saltopto.Sim.Missions.Mission Mission => _mission;
     private Saltopto.Sim.Missions.Mission _mission = null!;
     private double _missionClock;
@@ -124,7 +126,6 @@ public partial class HopperDebugView : Node3D
         _cabinetView.Basis = new Basis(Vector3.Up, (float)System.Math.Atan2(cab.Rotation.M10, cab.Rotation.M00));
         _cabinetView.Visible = _truthShown;
     }
-    private Saltopto.Sim.Creatures.Thing? _thing;
     public BaseStation Station => _station;
     public bool Paused
     {
@@ -171,9 +172,12 @@ public partial class HopperDebugView : Node3D
     }
     private bool _truthShown = true;
 
-    public HopperDebugView(BunkerLevel level, Camera3D camera)
+    private readonly Saltopto.Sim.Play.Difficulty _difficulty;
+
+    public HopperDebugView(BunkerLevel level, Camera3D camera, Saltopto.Sim.Play.Difficulty? difficulty = null)
     {
         _level = level;
+        _difficulty = difficulty ?? Saltopto.Sim.Play.Difficulty.Normal;
         _camera = camera;
         Name = "Hopper";
     }
@@ -207,7 +211,8 @@ public partial class HopperDebugView : Node3D
         // radio to the way in, where the operator's base station sits; the base maps from packets only and its
         // correction goes back over the same radio
         _link = _world.FitRadio(_hopper, new LinkParams(), new Rng(LinkRngSeed), _level.Base);
-        _station = new BaseStation(new BaseStationParams { DisplayEveryBatches = 1, StanceFloor = true, SpinScan = true, PoseGraph = true, DetectMotion = true }, MapBounds.Bunker);
+        _station = new BaseStation(new BaseStationParams { DisplayEveryBatches = 1, StanceFloor = true, SpinScan = true, PoseGraph = true, DetectMotion = true },
+            new MapBounds(_level.Terrain.Origin, _level.Terrain.Size)); // the site's size is known to the operator
         // the live dToF points are what reached the base (placed with its correction): no link, no points
         _link.Delivered = (p, t) =>
         {
@@ -219,7 +224,8 @@ public partial class HopperDebugView : Node3D
             _lastFrameAt = _world.Time;
             _cloudDirty = true;
         };
-        _thing = _world.AddThing(_level, new Rng(ThingRngSeed));
+        var thingRng = new Rng(ThingRngSeed);
+        for (int i = 0; i < _difficulty.Things; i++) _world.AddThing(_level, thingRng, p: _difficulty.Thing);
         _paused = false;
         _spinUntil = 0;
         _mission = new Saltopto.Sim.Missions.Mission(_level, new Rng(_level.Seed * 31 + 5));
@@ -321,12 +327,18 @@ public partial class HopperDebugView : Node3D
         CommandReport = _world.FireStrobe(_hopper) ? "Strobe fired" : "Strobe did not fire";
     }
 
-    /// <summary>The Thing in the truth view only: a placeholder (or game/models/thing.tscn) where it really is.</summary>
+    /// <summary>The Things in the truth view only: a placeholder (or game/models/thing.tscn) where each really is.</summary>
     private void UpdateThing()
     {
-        if (_thing is null) { if (_thingView is not null) _thingView.Visible = false; return; }
-        if (_thingView is null)
+        for (int i = 0; i < _thingViews.Count; i++) _thingViews[i].Visible = i < _world.Things.Count && _truthShown;
+        for (int i = 0; i < _world.Things.Count; i++) UpdateThing(_world.Things[i], i);
+    }
+
+    private void UpdateThing(Saltopto.Sim.Creatures.Thing thing, int index)
+    {
+        if (index >= _thingViews.Count)
         {
+            Node3D _thingView;
             if (ResourceLoader.Exists(ThingModelPath) && GD.Load<PackedScene>(ThingModelPath) is { } scene) _thingView = scene.Instantiate<Node3D>();
             else
                 _thingView = new MeshInstance3D
@@ -336,13 +348,15 @@ public partial class HopperDebugView : Node3D
                     MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.05f, 0.04f, 0.04f), Roughness = 1 },
                 };
             AddChild(_thingView);
+            _thingViews.Add(_thingView);
         }
-        _thingView.Visible = _truthShown;
-        Vec3 p = _thing.Position;
+        Node3D view = _thingViews[index];
+        view.Visible = _truthShown;
+        Vec3 p = thing.Position;
         // the placeholder capsule is centred; a model scene stands on the floor
-        _thingView.Position = SimConvert.ToGodot(new Vec2(p.X, p.Y), _thingView.Name == "ThingPlaceholder" ? p.Z : 0);
+        view.Position = SimConvert.ToGodot(new Vec2(p.X, p.Y), view.Name.ToString().StartsWith("ThingPlaceholder") ? p.Z : 0);
         Vec3 to = _hopper.Position - p;
-        _thingView.Rotation = new Vector3(0, Mathf.Atan2((float)to.X, (float)-to.Y), 0);
+        view.Rotation = new Vector3(0, Mathf.Atan2((float)to.X, (float)-to.Y), 0);
     }
 
     /// <summary>Right click: cast the mouse ray into the simulated level (Godot has no colliders here) and send the
