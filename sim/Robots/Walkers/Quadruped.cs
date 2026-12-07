@@ -27,6 +27,11 @@ public sealed class QuadrupedLeg
     public double Load { get; internal set; } = 1;
     internal bool Unloading;
     internal Vec3 SwingFrom, SwingTo;
+    /// <summary>The loose object the foot stands on (-1: the ground) and the foot's point on it, in its frame.</summary>
+    internal int On = -1;
+    internal Vec3 OnLocal;
+    /// <summary>The foot stands on a loose object (a crate, a stone).</summary>
+    public bool OnProp => On >= 0;
     internal double SwingStart;
 }
 
@@ -62,6 +67,7 @@ public sealed class Quadruped
     private const double G = 9.81;
 
     private readonly ITerrain _terrain;
+    private readonly IPropSupport? _props;
     private readonly Vec3 _inertia;
     private double _time, _fallT;
     private Vec2 _targetXY;
@@ -80,6 +86,7 @@ public sealed class Quadruped
     {
         Params = p;
         _terrain = terrain;
+        _props = terrain as IPropSupport;
         Footholds = footholds;
         Vec3 s = p.BodySize;
         double m = p.BodyMass;
@@ -109,6 +116,8 @@ public sealed class Quadruped
     /// <summary>No foothold for the next step: the walker waits (does not walk on).</summary>
     public bool Stalled { get; private set; }
     public int Steps { get; private set; }
+    /// <summary>Times a foot lost its footing (rolled or slid off a loose object).</summary>
+    public int FootSlips { get; private set; }
     /// <summary>How far it has sat up, 0 (standing) .. 1 (sitting, nose up at <see cref="QuadrupedParams.SitPitch"/>).</summary>
     public double SitAmount => _pitch / Params.SitPitch;
     /// <summary>The middle of the body's front face, where its sensors look out from.</summary>
@@ -134,6 +143,7 @@ public sealed class Quadruped
             l.Force = Vec3.Zero;
             l.Load = 1;
             l.Unloading = false;
+            Plant(l);
         }
         _targetXY = spawn;
         _targetYaw = yaw;
@@ -184,8 +194,9 @@ public sealed class Quadruped
         double vMax = Gait == WalkerGait.Trot ? P.TrotMaxSpeed : P.MaxSpeed;
         double vx = MathUtil.Clamp(Input.Velocity.X, -vMax, vMax), vy = MathUtil.Clamp(Input.Velocity.Y, -vMax, vMax) * 0.6;
         double wz = MathUtil.Clamp(Input.TurnRate, -P.MaxTurn, P.MaxTurn);
-        // the target pose walks on (unless stalled) but never runs more than 5 cm ahead of the body
-        if (!Stalled && (_gaitLeg >= 0 || _trotPair >= 0 || Walking))
+        // the target pose walks on but never runs more than 5 cm ahead of the body; stalled (no foothold ahead) it
+        // still leans on as far as the feet allow, so it can shove something in its way until a foothold frees up
+        if (_gaitLeg >= 0 || _trotPair >= 0 || Walking)
         {
             // slow down smoothly as the standing feet near the end of their leash (instead of a hard stop there)
             double slack = MathUtil.Clamp((1 - Drift()) / 0.35, 0, 1);
@@ -435,6 +446,40 @@ public sealed class Quadruped
         L.Phase = LegPhase.Stance;
         L.Load = 0;
         Steps++;
+        Plant(L);
+    }
+
+    /// <summary>Notes what a foot that just came down stands on.</summary>
+    private void Plant(QuadrupedLeg l)
+    {
+        l.On = _props?.PropAt(l.Foot, 0.012) ?? -1;
+        if (l.On < 0) return;
+        if (_props!.NormalAt(l.On, l.Foot).Z < 0.5)
+        {
+            // on the steep side of a stone: it slips straight off to the floor
+            l.On = -1;
+            l.Foot = new Vec3(l.Foot.X, l.Foot.Y, _props.Ground.TopAt(l.Foot.X, l.Foot.Y));
+            FootSlips++;
+            return;
+        }
+        l.OnLocal = _props.ToLocal(l.On, l.Foot);
+    }
+
+    /// <summary>A foot on a loose object moves with it; if the object has rolled or slid out from under it (the foot
+    /// is on its side, not its top), the foot drops to whatever is below.</summary>
+    private void FollowProp(QuadrupedLeg l)
+    {
+        if (l.On < 0 || _props is null) return;
+        Vec3 at = _props.ToWorld(l.On, l.OnLocal);
+        if (_props.NormalAt(l.On, at).Z < 0.5)
+        {
+            l.On = -1;
+            l.Foot = new Vec3(at.X, at.Y, _props.Ground.TopAt(at.X, at.Y));
+            l.Slipping = true;
+            FootSlips++;
+            return;
+        }
+        l.Foot = at;
     }
 
     /// <summary>A foot this far from where it should stand is re-placed even with no command [m].</summary>
@@ -493,6 +538,10 @@ public sealed class Quadruped
     private Vec3? FindFoothold(Vec2 want, Vec3 from)
     {
         if (Footholds.Choose(want, from) is Vec3 v && Reachable(v)) return v;
+        // a shorter step first (something in the way ahead), then spots around the wanted one
+        var back = new Vec2(from.X, from.Y);
+        for (double f = 0.75; f > 0.2; f -= 0.25)
+            if (Footholds.Choose(back + (want - back) * f, from) is Vec3 u && Reachable(u)) return u;
         for (double r = 0.04; r <= 0.12 + 1e-9; r += 0.04)
             for (int k = 0; k < 8; k++)
             {
@@ -568,6 +617,29 @@ public sealed class Quadruped
         return w;
     }
 
+    /// <summary>Points over the body's surface in half sizes: corners, edge middles and face middles.</summary>
+    private static readonly Vec3[] ShellPoints = BuildShellPoints();
+
+    private static Vec3[] BuildShellPoints()
+    {
+        var pts = new List<Vec3>();
+        for (int x = -1; x <= 1; x++)
+            for (int y = -1; y <= 1; y++)
+                for (int z = -1; z <= 1; z++)
+                    if (x != 0 || y != 0 || z != 0) pts.Add(new Vec3(x, y, z));
+        return pts.ToArray();
+    }
+
+    /// <summary>A stiff, damped push out of whatever a shell point is in, with some friction.</summary>
+    private static Vec3 ShellForce(double depth, Vec3 n, Vec3 vRel)
+    {
+        double vn = Vec3.Dot(vRel, n), fn = Math.Max(0, 4000 * depth - 40 * vn);
+        Vec3 vt = vRel - n * vn;
+        double vl = vt.Length;
+        Vec3 ft = vl > 1e-9 ? vt * (-Math.Min(0.6 * fn, 30 * vl) / vl) : Vec3.Zero;
+        return n * fn + ft;
+    }
+
     private double StanceZ()
     {
         double z = 0;
@@ -620,6 +692,7 @@ public sealed class Quadruped
             l.Force = Vec3.Zero;
             l.Slipping = l.OutOfReach = false;
             if (l.Phase != LegPhase.Stance) continue;
+            FollowProp(l);
             Vec3 arm = R * l.Hip, hip = Position + arm;
             Vec3 vHip = Velocity + Vec3.Cross(wWorld, arm);
             Vec3 leg = hip - l.Foot;
@@ -637,7 +710,7 @@ public sealed class Quadruped
             // a folded leg is a hard stop (the body sits on its knees), whatever the motors do
             if (len < P.MinReach && len > 1e-6) f += leg * ((P.MinReach - len) * 6000 / len) - vHip * 30;
             // the ground can only push, and only within the friction cone
-            Vec3 n = _terrain.Normal(l.Foot.X, l.Foot.Y);
+            Vec3 n = l.On >= 0 ? _props!.NormalAt(l.On, l.Foot) : _terrain.Normal(l.Foot.X, l.Foot.Y);
             double fn = Vec3.Dot(f, n);
             if (fn <= 0) f = Vec3.Zero;
             else
@@ -651,10 +724,12 @@ public sealed class Quadruped
                     // the foot slides with the hip a little
                     Vec3 slide = vHip - n * Vec3.Dot(vHip, n);
                     l.Foot += slide * Dt;
+                    if (l.On >= 0) l.OnLocal = _props!.ToLocal(l.On, l.Foot);
                 }
             }
             l.Force = f;
             force += f;
+            if (l.On >= 0) _props!.Push(l.On, l.Foot, -f); // the foot pushes the object back
             // the leg is massless and its joint motors push against the body, so the body gets the ground's push
             // as if it acted at the foot (a force at the hip alone would need a free ball joint there)
             torque += Vec3.Cross(l.Foot - Position, f);
@@ -674,6 +749,27 @@ public sealed class Quadruped
             Vec3 fc = new(-Math.Min(0.6 * fz, 30 * Math.Abs(v.X)) * Math.Sign(v.X), -Math.Min(0.6 * fz, 30 * Math.Abs(v.Y)) * Math.Sign(v.Y), fz);
             force += fc;
             torque += Vec3.Cross(arm, fc);
+        }
+        // the shell against what stands on the ground (fixed things, loose objects): points over its whole surface
+        for (int k = 0; k < ShellPoints.Length; k++)
+        {
+            Vec3 arm = R * new Vec3(ShellPoints[k].X * s.X, ShellPoints[k].Y * s.Y, ShellPoints[k].Z * s.Z);
+            Vec3 p = Position + arm, v = Velocity + Vec3.Cross(wWorld, arm);
+            double depth = 0;
+            Vec3 n = Vec3.UnitZ;
+            int prop = _props is null ? -1 : _props.Penetration(p, out depth, out n);
+            if (prop < 0)
+            {
+                // fixed things only (the floor is done above): a point above the height map but inside something
+                if (p.Z <= _terrain.Height(p.X, p.Y) + 0.005 || (_props?.Ground ?? _terrain).Contact(p) is not { } c) continue;
+                depth = c.Depth;
+                n = c.Normal;
+            }
+            else v -= _props!.PointVelocity(prop, p);
+            Vec3 fc = ShellForce(Math.Min(depth, 0.02), n, v);
+            force += fc;
+            torque += Vec3.Cross(arm, fc);
+            if (prop >= 0) _props!.Push(prop, p, -fc);
         }
         // integrate (semi-implicit Euler; Euler's equations in the body frame)
         Velocity += force * (Dt / P.BodyMass);
