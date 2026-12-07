@@ -281,7 +281,7 @@ public sealed class World
         if (cam.ExpectedBlur(est.Gyro.Length) >= p.MaxBlur) return;
         CameraStill s = cam.Capture(Time, new TofPose(w.Position, w.Attitude, w.Velocity, w.AngularVelocity), false,
             w.HeightAboveFeet ?? w.Params.Body.StandHeight);
-        if (s.Led) foreach (Creatures.Thing th in _things) th.Light(w.Position, 10, Time);
+        if (s.Led) foreach (Creatures.Thing th in _things) th.Light(w.Position, LedParams.Of(cam.Params).SeenRange, Time);
         var packet = new CameraPacket
         {
             Time = Time, Sequence = cam.Captures, ThumbWidth = CameraStill.ThumbWidth, ThumbHeight = CameraStill.ThumbHeight,
@@ -312,7 +312,7 @@ public sealed class World
         CameraStill s = cam.Capture(Time, new TofPose(h.Position, h.Attitude, h.Velocity, h.AngularVelocity), h.Phase == Firmware.HopPhase.Flight,
             h.Position.Z - est.LastFootZ);
         CameraStillTaken?.Invoke(h, s);
-        if (s.Led) foreach (Creatures.Thing th in _things) th.Light(h.Position, 10, Time);
+        if (s.Led) foreach (Creatures.Thing th in _things) th.Light(h.Position, LedParams.Of(cam.Params).SeenRange, Time);
         var packet = new CameraPacket
         {
             Time = Time, Sequence = cam.Captures, ThumbWidth = CameraStill.ThumbWidth, ThumbHeight = CameraStill.ThumbHeight,

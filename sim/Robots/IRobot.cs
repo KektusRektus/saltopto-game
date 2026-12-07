@@ -42,4 +42,11 @@ public interface IRobot
     int CorrectionsApplied { get; }
     /// <summary>The base station's correction arrived over the radio.</summary>
     void ReceiveCorrection(Protocol.MapCorrection c);
+
+    /// <summary>The settings of its modules as they are on the unit now (null: not fitted).</summary>
+    ModuleSettings Modules { get; }
+    /// <summary>New module settings arrived over the radio (modules it does not carry are ignored).</summary>
+    void Configure(ModuleSettings m);
+    /// <summary>Settings changes applied so far.</summary>
+    int ConfigsApplied { get; }
 }

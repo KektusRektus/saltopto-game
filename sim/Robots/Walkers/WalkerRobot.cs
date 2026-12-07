@@ -104,6 +104,27 @@ public sealed class WalkerRobot : IRobot
 
     public void Kick(Vec3 dv, Vec3 dw) => Body.Shove(dv, dw);
 
+    public ModuleSettings Modules => new()
+    {
+        Tof = Tof?.Params,
+        Camera = Camera?.Params,
+        Led = Camera is { } c ? LedParams.Of(c.Params) : null,
+        Lidar = Lidar?.Params,
+    };
+
+    public int ConfigsApplied { get; private set; }
+
+    /// <summary>New module settings arrived over the radio: each module uses them from its next frame on.</summary>
+    public void Configure(ModuleSettings m)
+    {
+        ModuleSettings before = Modules;
+        if (m.Tof is { } t && Tof is { } tof) tof.Params = t;
+        if (m.Camera is { } cp && Camera is { } cam) cam.Params = cp with { Led = cam.Params.Led, LedK = cam.Params.LedK };
+        if (m.Led is { } led && Camera is { } cam2) cam2.Params = led.Into(cam2.Params);
+        if (m.Lidar is { } l && Lidar is { } lidar) lidar.Params = l;
+        if (Modules != before) ConfigsApplied++;
+    }
+
     /// <summary>One firmware tick of <see cref="Dt"/> at world time <paramref name="time"/>: body, IMU, filter, power.</summary>
     public void Step(double time)
     {
@@ -182,11 +203,11 @@ public sealed class WalkerRobot : IRobot
                 : Params.PowerLegsHold + Params.PowerLegsWalk * Math.Min(1, speed / Params.Body.TrotMaxSpeed);
         }
         double el = Armed ? e.PowerEsp : 0;
-        double tof = Armed && Tof is not null ? Sensors.TofOptics.Power(Params.Tof) : 0;
+        double tof = Armed && Tof is { } ts ? Sensors.TofOptics.Power(ts.Params) : 0;
         double rad = Radio?.Power(time) ?? 0;
         double cam = Armed && Camera is not null ? e.PowerCameraIdle : 0;
         if (Camera is { Last: { } still } c && time < c.BusyUntil)
-            cam += e.PowerCameraActive + (still.Led && time < c.LastTime + still.Timing.Grab ? e.PowerCameraLed : 0);
+            cam += e.PowerCameraActive + (still.Led && time < c.LastTime + still.Timing.Grab ? LedParams.Of(c.Params).Power(e.PowerCameraLed) : 0);
         if (time < StrobeReadyAt) cam += e.PowerStrobe;
         double lidar = Armed && Lidar is { Params.On: true } li ? li.Params.Power : 0;
         Power = new PowerBreakdown(el, 0, 0, tof, rad, cam, legs, lidar);

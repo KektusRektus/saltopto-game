@@ -115,6 +115,27 @@ public sealed class Hopper : IHopperSensors, IRobot
     /// <summary>Settings changes applied so far.</summary>
     public int ConfigsApplied { get; private set; }
 
+    public ModuleSettings Modules => new()
+    {
+        Hop = new HopDrive { Gait = _p.Gait, ScanSpin = _p.ScanSpin, ScanRate = _p.ScanRate, AssistFacesTarget = _p.AssistFacesTarget, AdaptiveLean = _p.AdaptiveLean },
+        Tof = Tof is null ? null : _p.Tof,
+        Camera = Camera is null ? null : _p.Camera,
+        Led = Camera is null ? null : LedParams.Of(_p.Camera),
+        Laser = Laser is null ? null : _p.Laser,
+    };
+
+    public void Configure(ModuleSettings m)
+    {
+        RobotConfig c = Config;
+        if (m.Hop is { } d)
+            c = c with { Gait = d.Gait, ScanSpin = d.ScanSpin, ScanRate = d.ScanRate, AssistFacesTarget = d.AssistFacesTarget, AdaptiveLean = d.AdaptiveLean };
+        if (m.Tof is { } t && Tof is not null) c = c with { Tof = t };
+        if (m.Camera is { } cam && Camera is not null) c = c with { Camera = cam with { Led = c.Camera.Led, LedK = c.Camera.LedK } };
+        if (m.Led is { } led && Camera is not null) c = c with { Camera = led.Into(c.Camera) };
+        if (m.Laser is { } l && Laser is not null) c = c with { Laser = l };
+        Configure(c);
+    }
+
     /// <summary>A correction arrived over the radio; it is applied while standing. Reference: <c>receiveCorrection</c>.</summary>
     public void ReceiveCorrection(Protocol.MapCorrection c) => PendingCorrection = c;
 
@@ -539,7 +560,7 @@ public sealed class Hopper : IHopperSensors, IRobot
         double Prad = Radio?.Power(clock.T) ?? 0;
         double Pcam = P.PowerCameraIdle;
         if (Camera is { Last: { } still } cam && clock.T < cam.BusyUntil)
-            Pcam += P.PowerCameraActive + (still.Led && clock.T < cam.LastTime + still.Timing.Grab ? P.PowerCameraLed : 0);
+            Pcam += P.PowerCameraActive + (still.Led && clock.T < cam.LastTime + still.Timing.Grab ? LedParams.Of(P.Camera).Power(P.PowerCameraLed) : 0);
         if (clock.T < StrobeReadyAt) Pcam += P.PowerStrobe; // the payload (camera and strobe) on one line
         double Ptot = Pel + Pp + Pw + Ptof + Prad + Pcam;
         Power = new PowerBreakdown(Pel, Pp, Pw, Ptof, Prad, Pcam);
