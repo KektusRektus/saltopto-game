@@ -49,8 +49,8 @@ public sealed partial class Quadruped
     {
         QuadrupedParams P = Params;
         _vBody += (new Vec2(Velocity.X, Velocity.Y) - _vBody) * (Dt / 0.1);
-        // a lost foot is put back down first, whatever the gait does
-        ReplaceFreeLegs();
+        // a lost foot is put back down first, one at a time, and the gait waits for it (after a step it has begun)
+        if (ReplaceFreeLegs() && _gaitLeg < 0 && _trotPair < 0) return;
         // the gait changes only between steps; rearing is done in the crawl
         bool between = _gaitLeg < 0 && _trotPair < 0;
         if (between) Gait = Input.RearUp || _rearing ? WalkerGait.Crawl : Input.Gait;
@@ -71,7 +71,8 @@ public sealed partial class Quadruped
         }
         double vMax = Gait == WalkerGait.Trot ? P.TrotMaxSpeed : P.MaxSpeed;
         double vx = MathUtil.Clamp(Input.Velocity.X, -vMax, vMax), vy = MathUtil.Clamp(Input.Velocity.Y, -vMax, vMax) * 0.6;
-        double wz = MathUtil.Clamp(Input.TurnRate, -P.MaxTurn, P.MaxTurn);
+        double wMax = Gait == WalkerGait.Trot ? P.TrotMaxTurn : P.MaxTurn;
+        double wz = MathUtil.Clamp(Input.TurnRate, -wMax, wMax);
         bool walking = Walking;
         if (_rearing)
         {
@@ -81,6 +82,9 @@ public sealed partial class Quadruped
             vy = wz = 0;
             walking = gap > RearGap;
         }
+        // trotting, it looks ahead as far as it needs to stop: a drop or a rise more than a step high there (or no
+        // foothold at all) and it brakes now, rather than run over the edge with no foot to stop on
+        if (Gait == WalkerGait.Trot && !_rearing && (vx != 0 || vy != 0) && EdgeAhead(new Vec2(vx, vy))) vx = vy = 0;
         // speed changes are eased in (the feet are placed for the speed the body is about to have)
         Vec2 dv = new Vec2(vx, vy) - _vCmd;
         double acc = Accel * Dt;
@@ -109,6 +113,26 @@ public sealed partial class Quadruped
             return;
         }
         Crawl(vx, vy, wz, walking);
+    }
+
+    /// <summary>Whether the ground in the direction of <paramref name="vWant"/> (body frame), within the distance the
+    /// trot needs to stop plus a step, has no foothold a trotting foot can take.</summary>
+    private bool EdgeAhead(Vec2 vWant)
+    {
+        QuadrupedParams P = Params;
+        double c = Math.Cos(Attitude.Yaw), s = Math.Sin(Attitude.Yaw);
+        Vec2 dir = new Vec2(c * vWant.X - s * vWant.Y, s * vWant.X + c * vWant.Y);
+        dir *= 1 / dir.Length;
+        double v = _vCmd.Length, look = v * v / (2 * Accel) + v * Params.SwingTime + P.StepAhead;
+        foreach (QuadrupedLeg l in Legs)
+        {
+            // the feet leading that way
+            Vec2 foot = new(l.Foot.X - Position.X, l.Foot.Y - Position.Y);
+            if (foot.X * dir.X + foot.Y * dir.Y < 0) continue;
+            Vec2 at = new Vec2(l.Foot.X, l.Foot.Y) + dir * look;
+            if (Footholds.Choose(at, l.Foot) is not Vec3 h || Math.Abs(h.Z - l.Foot.Z) > P.StepHeight) return true;
+        }
+        return false;
     }
 
     // ---------------------------------------------------------------- crawl
@@ -230,8 +254,10 @@ public sealed partial class Quadruped
 
     /// <summary>Puts lost feet back on the ground: a free leg (not fallen) steps to where it should stand, at once
     /// and outside the gait's order (it carries nothing, so there is nothing to hand over first).</summary>
-    private void ReplaceFreeLegs()
+    /// <returns>Whether a leg is still being put back.</returns>
+    private bool ReplaceFreeLegs()
     {
+        bool busy = false;
         for (int i = 0; i < 4; i++)
         {
             QuadrupedLeg l = Legs[i];
@@ -239,12 +265,18 @@ public sealed partial class Quadruped
             {
                 SwingArc(l, Params.SwingTime);
                 if (l.Phase == LegPhase.Stance) l.Replacing = false;
-                continue;
+                else busy = true;
             }
+        }
+        for (int i = 0; i < 4; i++)
+        {
+            QuadrupedLeg l = Legs[i];
             if (l.Phase != LegPhase.Free) continue;
             if (_gaitLeg == i) _gaitLeg = -1;
             // meanwhile it holds the foot under the hip
             l.CommandWant = LegKinematics.FromAngles(0, 0, Params.StandHeight, l.Side) + new Vec3(0, l.Side * Params.Splay, 0);
+            if (busy) continue;
+            busy = true;
             Vec3? spot = FindFoothold(i, Landing(i, 0, 0, 0), StepReach);
             if (spot is null) continue;
             l.SwingTo = spot.Value;
@@ -252,6 +284,7 @@ public sealed partial class Quadruped
             l.Replacing = true;
             Lift(l);
         }
+        return busy;
     }
 
     private void Lift(QuadrupedLeg L)

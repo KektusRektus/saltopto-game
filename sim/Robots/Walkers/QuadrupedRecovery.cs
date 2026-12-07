@@ -9,13 +9,14 @@ public sealed partial class Quadruped
     private double _rightT, _rightOkT;
     private int _rightSide = -1, _backSide = 1;
     private double _backT;
-    private bool _kick;
+    private bool _kick, _standing;
 
     /// <summary>Gives up on standing: every leg lets its foot go and the walker tries to get up instead.</summary>
     private void Fall()
     {
         Fallen = true;
         _fallT = _rightT = _rightOkT = 0;
+        _standing = false;
         _gaitLeg = _trotPair = -1;
         _rearing = false;
         Mat3 R = Mat3.FromQuat(Attitude);
@@ -41,21 +42,34 @@ public sealed partial class Quadruped
         double leftUp = (R * Vec3.UnitY).Z;
         _rightT += Dt;
         _kick = false;
-        if (up.Z > 0.85)
+        // (once nearly upright it keeps standing up unless it tips well over again, so it does not rock between that
+        // and rolling)
+        _standing = up.Z > (_standing ? 0.5 : 0.85);
+        if (_standing)
         {
-            // (pushing gently while it still rocks)
-            double calm = MathUtil.Clamp(1.5 - AngularVelocity.Length / 2, 0.2, 1);
+            int feet = 0, under = 0;
+            Vec3 crouch = R.TransposeMultiply(new Vec3(0, 0, -0.7 * P.StandHeight));
             foreach (QuadrupedLeg l in Legs)
             {
-                l.PushGain = calm;
-                // straight down in the world under each hip (the lower side's feet touch first and lift it level)
-                l.CommandWant = R.TransposeMultiply(new Vec3(0, 0, -0.95 * P.StandHeight)) + new Vec3(0, l.Side * P.Splay, 0);
+                if (!l.Touching) continue;
+                feet++;
+                Vec3 off = R.TransposeMultiply(l.Foot - (Position + R * l.Hip)) - crouch - new Vec3(0, l.Side * P.Splay, 0);
+                if (off.X * off.X + off.Y * off.Y < 0.05 * 0.05) under++;
             }
-            // once three feet are down and it no longer rocks hard, the standing legs take over (they level it; a
+            // the feet together push about its weight, no more (all four at full strength would throw it in the air),
+            // and gently while it still rocks
+            double calm = MathUtil.Clamp(1.5 - AngularVelocity.Length / 2, 0.2, 1);
+            double share = Math.Min(1, 1.3 * P.BodyMass * G / (Math.Max(feet, 1) * 0.5 * P.Strength));
+            foreach (QuadrupedLeg l in Legs)
+            {
+                l.PushGain = calm * share;
+                // straight down in the world under each hip, crouched (the lower side's feet touch first and lift it
+                // level; the gait stands it up)
+                l.CommandWant = crouch + new Vec3(0, l.Side * P.Splay, 0);
+            }
+            // once three feet are down under their hips, it is about level and no longer rocks hard, the standing legs take over (they level it; a
             // foot still in the air is put down by the gait)
-            int feet = 0;
-            foreach (QuadrupedLeg l in Legs) if (l.Touching) feet++;
-            _rightOkT = feet >= 3 && AngularVelocity.Length < 2 ? _rightOkT + Dt : 0;
+            _rightOkT = under >= 3 && up.Z > 0.96 && AngularVelocity.Length < 2 ? _rightOkT + Dt : 0;
             if (_rightOkT > 0.1) Recover();
             return;
         }
@@ -104,7 +118,7 @@ public sealed partial class Quadruped
         // and gently: no harder once the body rolls the right way at a fair pace (it weighs little and turns easily)
         Vec3 tw = R * toward, axis = Vec3.Cross(new Vec3(tw.X, tw.Y, 0), Vec3.UnitZ);
         double rolling = axis.Length > 1e-6 ? Vec3.Dot(R * AngularVelocity, axis.Normalized()) : 0;
-        double governor = MathUtil.Clamp(1 - rolling / 3, 0, 1);
+        double governor = MathUtil.Clamp(1 - rolling / 1.5, 0, 1);
         foreach (QuadrupedLeg l in Legs)
         {
             if (l.Side != _rightSide)

@@ -231,9 +231,7 @@ public sealed partial class Quadruped
             if (pen <= 0) continue;
             // a corner deep under the ground came in sideways (a pit wall in the height map): not a 60 cm spring
             pen = Math.Min(pen, 0.02);
-            Vec3 v = Velocity + Vec3.Cross(wWorld, arm);
-            double fz = Math.Max(0, 4000 * pen - 40 * v.Z);
-            Vec3 fc = new(-Math.Min(0.6 * fz, 30 * Math.Abs(v.X)) * Math.Sign(v.X), -Math.Min(0.6 * fz, 30 * Math.Abs(v.Y)) * Math.Sign(v.Y), fz);
+            Vec3 fc = ShellForce(pen, Vec3.UnitZ, Velocity + Vec3.Cross(wWorld, arm));
             force += fc;
             torque += Vec3.Cross(arm, fc);
         }
@@ -357,8 +355,9 @@ public sealed partial class Quadruped
             l.Foot = want;
             return;
         }
-        depth = Math.Min(depth, 0.05);
+        // the foot stays on the surface (the leg gives); it pushes by how far it is driven in, up to its strength
         l.Foot = want + n * depth;
+        depth = Math.Min(depth, 0.05);
         Vec3 v = prop >= 0 ? vHip - _props!.PointVelocity(prop, l.Foot) : vHip;
         double vn = Vec3.Dot(v, n), fn = MathUtil.Clamp(P.FreeStiff * depth - 30 * vn, 0, Fallen && !_kick ? 0.5 * P.Strength : P.Strength) * l.PushGain;
         Vec3 vt = v - n * vn;

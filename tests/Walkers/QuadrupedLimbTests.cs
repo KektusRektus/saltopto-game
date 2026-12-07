@@ -36,26 +36,35 @@ public class QuadrupedLimbTests
     }
 
     [Theory]
-    [InlineData(90)]
-    [InlineData(-90)]
-    [InlineData(180)]
-    [InlineData(130)]
-    public void A_toppled_walker_gets_back_up_and_its_legs_stay_legs(double rollDeg)
+    [InlineData(90, 0)]
+    [InlineData(-90, 0)]
+    [InlineData(180, 0)]
+    [InlineData(130, 0)]
+    [InlineData(90, 40)]
+    [InlineData(-90, 130)]
+    [InlineData(175, -50)]
+    [InlineData(130, 180)]
+    public void A_toppled_walker_gets_back_up_and_its_legs_stay_legs(double rollDeg, double yawDeg)
     {
-        var q = Make(Flat());
-        q.Topple(new Vec2(0, 0), Quat.FromAxisAngle(Vec3.UnitX, rollDeg * MathUtil.Deg));
+        // (whichever way it faces: the ground and its friction are the same in every direction)
+        Terrain ground = Flat();
+        var q = Make(ground);
+        q.Topple(new Vec2(0, 0), Quat.FromAxisAngle(Vec3.UnitZ, yawDeg * MathUtil.Deg) * Quat.FromAxisAngle(Vec3.UnitX, rollDeg * MathUtil.Deg));
         Assert.True(q.Fallen);
-        double longest = 0, t = 0;
-        while (q.Fallen && t < 20)
+        double longest = 0, t = 0, sunk = 0;
+        while (q.Fallen && t < 6)
         {
             q.Step();
             t += Quadruped.Dt;
             longest = Math.Max(longest, LongestLeg(q));
+            // a foot pressed into the ground stays on its surface (the leg gives)
+            foreach (QuadrupedLeg l in q.Legs) sunk = Math.Max(sunk, ground.Contact(l.Foot)?.Depth ?? 0);
         }
         _out.WriteLine($"roll {rollDeg}: up after {t:F1} s, tilt {Tilt(q):F0}°, longest leg {longest:F3} m");
         Assert.False(q.Fallen, $"still down, tilt {Tilt(q):F0}°");
         Assert.Equal(1, q.Recoveries);
         Assert.True(longest < q.Params.MaxReach * 1.05, $"a leg stretched to {longest:F2} m");
+        Assert.True(sunk < 0.005, $"a foot sank {sunk * 100:F1} cm into the ground");
         // and it walks on
         q.Input.Velocity = new Vec2(1, 0);
         q.Run(5);
@@ -185,5 +194,42 @@ public class QuadrupedLimbTests
         _out.WriteLine($"after the shove: max tilt {maxTilt:F0}°, fallen {q.Fallen}, slips {q.FootSlips}");
         Assert.False(q.Fallen);
         Assert.True(maxTilt < 25);
+    }
+
+    [Theory]
+    [InlineData(false, 0.3)]
+    [InlineData(true, 0.9)]
+    public void It_turns_on_the_spot_briskly(bool trot, double minRate)
+    {
+        var q = Make(Flat());
+        q.Input.Gait = trot ? WalkerGait.Trot : WalkerGait.Crawl;
+        q.Run(1);
+        q.Input.TurnRate = 10; // (asks for more than it can: it turns at its limit)
+        double turned = 0, prev = q.Attitude.Yaw;
+        for (int i = 0; i < 6000; i++)
+        {
+            q.Step();
+            double d = q.Attitude.Yaw - prev;
+            turned += d > Math.PI ? d - 2 * Math.PI : d < -Math.PI ? d + 2 * Math.PI : d;
+            prev = q.Attitude.Yaw;
+        }
+        _out.WriteLine($"trot {trot}: {turned / 6 / MathUtil.Deg:F0}°/s, slips {q.FootSlips}");
+        Assert.False(q.Fallen);
+        Assert.Equal(0, q.FootSlips);
+        Assert.True(turned / 6 > minRate, $"turned only {turned / 6 / MathUtil.Deg:F0}°/s");
+    }
+
+    [Fact]
+    public void A_trotting_walker_stops_at_a_ledge_instead_of_running_off_it()
+    {
+        // on a 25 cm platform that ends at x = 0.8
+        var q = Make(Flat(t => t.AddBox(new Vec3(-1.2, 0, 0.125), new Vec3(4, 2, 0.25), 0, "platform")));
+        q.Input.Gait = WalkerGait.Trot;
+        q.Input.Velocity = new Vec2(1, 0);
+        q.Run(10);
+        _out.WriteLine($"stopped at x {q.Position.X:F2}, nose {q.Nose.X:F2}");
+        Assert.False(q.Fallen);
+        Assert.True(q.Position.X > 0.3, "it did not trot up to the edge");
+        Assert.True(q.Position.Z > 0.3, "it went over the edge");
     }
 }

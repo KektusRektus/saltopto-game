@@ -72,7 +72,9 @@ public sealed record QuadrupedParams
     public double Lean { get; init; } = 0.5;
     /// <summary>Fastest walk [m/s] and turn [rad/s].</summary>
     public double MaxSpeed { get; init; } = 0.12;
-    public double MaxTurn { get; init; } = 0.25;
+    public double MaxTurn { get; init; } = 0.4;
+    /// <summary>Fastest turn when trotting [rad/s] (the pairs re-place two feet at a time, so it turns much faster).</summary>
+    public double TrotMaxTurn { get; init; } = 1.2;
     /// <summary>Sitting up: nose-up pitch [rad], height of the hind hips [m], how fast it pitches [rad/s].</summary>
     public double SitPitch { get; init; } = 25 * System.Math.PI / 180;
     public double SitHeight { get; init; } = 0.13;

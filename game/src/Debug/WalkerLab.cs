@@ -161,7 +161,7 @@ public partial class WalkerLab : Node3D
         static double Axis(Key plus, Key minus) => (Input.IsKeyPressed(plus) ? 1 : 0) - (Input.IsKeyPressed(minus) ? 1 : 0);
         double vMax = _trot ? _q.Params.TrotMaxSpeed : _q.Params.MaxSpeed;
         _q.Input.Velocity = new Vec2(Axis(Key.I, Key.K) * vMax, Axis(Key.J, Key.L) * vMax);
-        _q.Input.TurnRate = Axis(Key.U, Key.O) * _q.Params.MaxTurn;
+        _q.Input.TurnRate = Axis(Key.U, Key.O) * (_trot ? _q.Params.TrotMaxTurn : _q.Params.MaxTurn);
         if (_autoWalk) _q.Input.Velocity = new Vec2(vMax, 0);
         _q.Input.Gait = _trot ? WalkerGait.Trot : WalkerGait.Crawl;
         _q.Input.SitUp = _sit;
