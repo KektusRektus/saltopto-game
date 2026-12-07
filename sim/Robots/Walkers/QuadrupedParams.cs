@@ -28,15 +28,20 @@ public sealed record QuadrupedParams
     public double StiffXY { get; init; } = 150;
     public double DampXY { get; init; } = 12;
     /// <summary>Most force one leg can push with [N].</summary>
+    /// <summary>Body attitude PD made with the standing feet [N·m/rad], [N·m·s/rad].</summary>
+    public double AttitudeStiff { get; init; } = 60;
+    public double AttitudeDamp { get; init; } = 1.4;
+    /// <summary>Share of that attitude control used in the crawl (on three feet the hip springs hold the tilt).</summary>
+    public double CrawlAttitude { get; init; } = 0.1;
     public double Strength { get; init; } = 25;
     /// <summary>Foot friction coefficient.</summary>
     public double Friction { get; init; } = 0.7;
 
     /// <summary>Crawl gait: before each step the body leans over the other three feet (shift), then the leg swings.</summary>
-    public double ShiftTime { get; init; } = 0.4;
-    public double SwingTime { get; init; } = 0.35;
+    public double ShiftTime { get; init; } = 0.3;
+    public double SwingTime { get; init; } = 0.25;
     /// <summary>Farthest a foot lands in front of its hip (half a step) [m].</summary>
-    public double StepAhead { get; init; } = 0.07;
+    public double StepAhead { get; init; } = 0.08;
     /// <summary>Longest sideways reach of a step from under the hip [m] (the stance is narrow).</summary>
     public double StepAside { get; init; } = 0.035;
     /// <summary>The feet stand this much further out than the hips [m]: a wider support area.</summary>
@@ -49,4 +54,10 @@ public sealed record QuadrupedParams
     /// <summary>Fastest walk [m/s] and turn [rad/s].</summary>
     public double MaxSpeed { get; init; } = 0.12;
     public double MaxTurn { get; init; } = 0.25;
+    /// <summary>Trot: time a diagonal pair is in the air [s].</summary>
+    public double TrotSwing { get; init; } = 0.15;
+    /// <summary>Trot: all four down while the weight passes from one pair to the other [s].</summary>
+    public double TrotDouble { get; init; } = 0.04;
+    /// <summary>Trot: fastest walk [m/s].</summary>
+    public double TrotMaxSpeed { get; init; } = 0.25;
 }

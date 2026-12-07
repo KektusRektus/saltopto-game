@@ -94,6 +94,62 @@ public class QuadrupedTests
         Assert.True(q.Steps > 8, $"only {q.Steps} steps");
     }
 
+    [Theory]
+    [InlineData(1, 0, 0)]
+    [InlineData(-1, 0, 0)]
+    [InlineData(0, 1, 0)]
+    [InlineData(0.7, 0.7, 0)]
+    [InlineData(1, 0, 0.25)]
+    [InlineData(0, 0, 0.25)]
+    public void It_trots_smoothly_whichever_way(double vx, double vy, double wz)
+    {
+        var t = Flat();
+        var q = new Quadruped(new QuadrupedParams(), t, new TerrainFootholds(t), new Vec2(0, 0));
+        q.Run(1);
+        q.Input.Gait = WalkerGait.Trot;
+        q.Input.Velocity = new Vec2(vx, vy) * q.Params.TrotMaxSpeed;
+        q.Input.TurnRate = wz;
+        double maxTilt = 0;
+        for (int i = 0; i < 200; i++)
+        {
+            q.Run(0.05);
+            maxTilt = Math.Max(maxTilt, Tilt(q));
+        }
+        Log(q, $"trot {vx} {vy} {wz}");
+        Assert.Equal(WalkerGait.Trot, q.Gait);
+        Assert.False(q.Fallen);
+        Assert.True(maxTilt < 10, $"tilted {maxTilt:F1}°");
+        // (sideways it walks at 0.6 of the speed)
+        double expect = 10 * Math.Sqrt(vx * vx + 0.36 * vy * vy) * q.Params.TrotMaxSpeed;
+        double went = new Vec2(q.Position.X, q.Position.Y).Length;
+        if (wz == 0) Assert.True(went > 0.8 * expect, $"went {went:F2} m of {expect:F2}");
+        else Assert.True(Math.Abs(q.Attitude.Yaw) > 0.3 || q.Steps > 20, "did not turn");
+        // and it comes to rest on all four
+        q.Input.Velocity = new Vec2(0, 0);
+        q.Input.TurnRate = 0;
+        q.Run(3);
+        Assert.True(q.Velocity.Length < 0.02);
+        Assert.All(q.Legs, l => Assert.Equal(LegPhase.Stance, l.Phase));
+    }
+
+    [Fact]
+    public void A_trot_is_much_faster_than_a_crawl()
+    {
+        double Walk(WalkerGait g)
+        {
+            var t = Flat();
+            var q = new Quadruped(new QuadrupedParams(), t, new TerrainFootholds(t), new Vec2(-3, 0));
+            q.Run(1);
+            q.Input.Gait = g;
+            q.Input.Velocity = new Vec2(1, 0);
+            q.Run(10);
+            return q.Position.X + 3;
+        }
+        double crawl = Walk(WalkerGait.Crawl), trot = Walk(WalkerGait.Trot);
+        _out.WriteLine($"10 s: crawl {crawl:F2} m, trot {trot:F2} m");
+        Assert.True(trot > 2 * crawl);
+    }
+
     [Fact]
     public void It_steps_onto_a_low_ledge()
     {

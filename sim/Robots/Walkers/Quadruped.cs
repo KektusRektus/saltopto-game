@@ -22,6 +22,10 @@ public sealed class QuadrupedLeg
     public bool Slipping { get; internal set; }
     /// <summary>The foot is out of reach of the hip: the leg pushes nothing.</summary>
     public bool OutOfReach { get; internal set; }
+    /// <summary>How much of its share of the weight the leg takes, 0..1: it unloads before lifting and loads up
+    /// after touching down, so the weight moves over smoothly.</summary>
+    public double Load { get; internal set; } = 1;
+    internal bool Unloading;
     internal Vec3 SwingFrom, SwingTo;
     internal double SwingStart;
 }
@@ -31,7 +35,14 @@ public sealed class WalkerInput
 {
     public Vec2 Velocity;
     public double TurnRate;
+    /// <summary>How to walk: a careful crawl (one foot at a time, always over three) or a quick trot.</summary>
+    public WalkerGait Gait = WalkerGait.Crawl;
 }
+
+/// <summary>Crawl: one leg in the air at a time, the body always over the other three (statically stable, slow, for
+/// rough ground and chosen footholds). Trot: the diagonal pairs step in turn (dynamically balanced, smooth and quick,
+/// for even ground).</summary>
+public enum WalkerGait { Crawl, Trot }
 
 /// <summary>
 /// A four-legged walker (new, not in the reference). The body is a rigid body with all six degrees of freedom; each
@@ -57,6 +68,11 @@ public sealed class Quadruped
     private double _gaitT;
     private Vec2 _lean;
     private int _skipLeg = -1;
+    private double _speed;
+    private double _pitch = 0;
+    private int _trotPair = -1;
+    private double _trotT;
+    private Vec2 _leanRate;
 
     public Quadruped(QuadrupedParams p, ITerrain terrain, IFootholds footholds, Vec2 spawn, double yaw = 0)
     {
@@ -91,6 +107,8 @@ public sealed class Quadruped
     /// <summary>No foothold for the next step: the walker waits (does not walk on).</summary>
     public bool Stalled { get; private set; }
     public int Steps { get; private set; }
+    /// <summary>The gait in use (it follows <see cref="WalkerInput.Gait"/> between steps).</summary>
+    public WalkerGait Gait { get; private set; }
     public double Time => _time;
     /// <summary>The body pose the firmware aims for (for the debug view).</summary>
     public Vec3 TargetPosition { get; private set; }
@@ -108,11 +126,16 @@ public sealed class Quadruped
             l.Foot = new Vec3(hw.X, hw.Y, _terrain.TopAt(hw.X, hw.Y));
             l.Phase = LegPhase.Stance;
             l.Force = Vec3.Zero;
+            l.Load = 1;
+            l.Unloading = false;
         }
         _targetXY = spawn;
         _targetYaw = yaw;
         _gaitLeg = -1;
         _lean = new Vec2(0, 0);
+        _speed = 0;
+        _trotPair = -1;
+        _leanRate = new Vec2(0, 0);
         Fallen = Trapped = Stalled = false;
         _fallT = 0;
         Steps = 0;
@@ -126,7 +149,7 @@ public sealed class Quadruped
 
     public void Step()
     {
-        if (!Fallen && !Trapped) Gait();
+        if (!Fallen && !Trapped) Walk();
         Physics();
         _time += Dt;
     }
@@ -135,22 +158,33 @@ public sealed class Quadruped
 
     private bool Walking => Math.Abs(Input.Velocity.X) + Math.Abs(Input.Velocity.Y) > 1e-3 || Math.Abs(Input.TurnRate) > 1e-3;
 
-    private void Gait()
+    private void Walk()
     {
         QuadrupedParams P = Params;
-        double vx = MathUtil.Clamp(Input.Velocity.X, -P.MaxSpeed, P.MaxSpeed), vy = MathUtil.Clamp(Input.Velocity.Y, -P.MaxSpeed, P.MaxSpeed) * 0.6;
+        // the gait changes only between steps
+        if (_gaitLeg < 0 && _trotPair < 0) Gait = Input.Gait;
+        double vMax = Gait == WalkerGait.Trot ? P.TrotMaxSpeed : P.MaxSpeed;
+        double vx = MathUtil.Clamp(Input.Velocity.X, -vMax, vMax), vy = MathUtil.Clamp(Input.Velocity.Y, -vMax, vMax) * 0.6;
         double wz = MathUtil.Clamp(Input.TurnRate, -P.MaxTurn, P.MaxTurn);
         // the target pose walks on (unless stalled) but never runs more than 5 cm ahead of the body
-        if (!Stalled && (_gaitLeg >= 0 || Walking))
+        if (!Stalled && (_gaitLeg >= 0 || _trotPair >= 0 || Walking))
         {
+            // slow down smoothly as the standing feet near the end of their leash (instead of a hard stop there)
+            double slack = MathUtil.Clamp((1 - Drift()) / 0.35, 0, 1);
+            _speed += (slack - _speed) * Math.Min(1, Dt / 0.15);
             double c = Math.Cos(_targetYaw), s = Math.Sin(_targetYaw);
-            _targetXY += new Vec2(c * vx - s * vy, s * vx + c * vy) * Dt;
-            _targetYaw += wz * Dt;
+            _targetXY += new Vec2(c * vx - s * vy, s * vx + c * vy) * (Dt * _speed);
+            _targetYaw += wz * Dt * _speed;
         }
         Vec2 ahead = _targetXY - new Vec2(Position.X, Position.Y);
         if (ahead.Length > 0.05) _targetXY = new Vec2(Position.X, Position.Y) + ahead * (0.05 / ahead.Length);
         double yaw = Attitude.Yaw, dyaw = Math.Atan2(Math.Sin(_targetYaw - yaw), Math.Cos(_targetYaw - yaw));
         if (Math.Abs(dyaw) > 0.1) _targetYaw = yaw + Math.Sign(dyaw) * 0.1;
+        if (Gait == WalkerGait.Trot)
+        {
+            Trot(vx, vy, wz);
+            return;
+        }
 
         if (_gaitLeg < 0)
         {
@@ -170,7 +204,13 @@ public sealed class Quadruped
                 double score = e - LeanCost * shift;
                 if (score > best) { best = score; pick = i; }
             }
-            if (pick < 0) { _lean = _lean * (1 - Dt * 4); return; }
+            if (pick < 0)
+            {
+                double w0 = 4;
+                _leanRate += (_lean * -(w0 * w0) - _leanRate * (2 * w0)) * Dt;
+                _lean += _leanRate * Dt;
+                return;
+            }
             _gaitLeg = pick;
             _skipLeg = -1;
             _gaitT = 0;
@@ -185,21 +225,29 @@ public sealed class Quadruped
         for (int i = 0, m = 0; i < 4; i++) if (i != leg) tri[m++] = new Vec2(Legs[i].Foot.X, Legs[i].Foot.Y);
         Vec2 wantLean = InTriangle(_targetXY, tri, 1 - P.Lean) - _targetXY;
         // gently: a quick lean is a horizontal push at hip height, which tips the body over the support edge
-        double k = Math.Min(1, Dt / (P.ShiftTime / 3));
-        _lean += (wantLean - _lean) * k;
+        // (critically damped, so the lean starts and stops without a jolt)
+        double wn = 3.0 / (P.ShiftTime * 0.5 + 0.1);
+        _leanRate += ((wantLean - _lean) * (wn * wn) - _leanRate * (2 * wn)) * Dt;
+        _lean += _leanRate * Dt;
         KeepFeetInReach();
+        if (L.Phase == LegPhase.Swing || L.Unloading)
+        {
+            // on three feet the body may walk on only inside their triangle
+            Vec2 at = _targetXY + _lean, inside = InTriangle(at, tri, 1 - 0.5 * P.Lean);
+            _targetXY += inside - at;
+        }
 
         // lift only once the weight is over the three other feet (or after waiting long enough)
         var body = new Vec2(Position.X, Position.Y);
         bool over = (InTriangle(body, tri, 1 - 0.5 * P.Lean) - body).Length < 0.004;
-        if (L.Phase == LegPhase.Stance && !over && _gaitT >= 4 * tShift)
+        if (L.Phase == LegPhase.Stance && !L.Unloading && !over && _gaitT >= 4 * tShift)
         {
             // the weight never got over the other three: lifting now would tip it, so try another leg
             _skipLeg = leg;
             _gaitLeg = -1;
             return;
         }
-        if (L.Phase == LegPhase.Stance && _gaitT >= tShift && over)
+        if (L.Phase == LegPhase.Stance && !L.Unloading && _gaitT >= tShift && over)
         {
             Vec2 want = Landing(leg, vx, vy, wz);
             // never further from the hip (where it is now) than the leg can carry the body from
@@ -215,25 +263,20 @@ public sealed class Quadruped
                 return;
             }
             Stalled = false;
-            L.SwingFrom = L.Foot;
             L.SwingTo = spot.Value;
+            L.Unloading = true; // hand its weight to the other three first
+        }
+        if (L.Phase == LegPhase.Stance && L.Unloading && L.Load <= 0.02)
+        {
+            L.Unloading = false;
+            L.SwingFrom = L.Foot;
             L.SwingStart = _time;
             L.Phase = LegPhase.Swing;
         }
         if (L.Phase == LegPhase.Swing)
         {
-            double u = MathUtil.Clamp((_time - L.SwingStart) / tSwing, 0, 1);
-            double sm = u * u * (3 - 2 * u);
-            Vec3 a = L.SwingFrom, b = L.SwingTo;
-            double lift = P.StepHeight + Math.Max(0, b.Z - a.Z);
-            L.Foot = a + (b - a) * sm + new Vec3(0, 0, lift * Math.Sin(Math.PI * u));
-            if (u >= 1)
-            {
-                L.Foot = b;
-                L.Phase = LegPhase.Stance;
-                Steps++;
-                _gaitLeg = -1;
-            }
+            SwingArc(L, tSwing);
+            if (L.Phase == LegPhase.Stance) _gaitLeg = -1;
         }
     }
 
@@ -251,28 +294,146 @@ public sealed class Quadruped
                 QuadrupedLeg l = Legs[i];
                 if (l.Phase != LegPhase.Stance || i == _gaitLeg) continue; // the stepping leg goes anyway
                 Vec3 h = l.Hip + new Vec3(0, Math.Sign(l.Hip.Y) * P.Splay, 0);
-                Vec2 home = _targetXY + _lean + new Vec2(c * h.X - s * h.Y, s * h.X + c * h.Y);
+                Vec2 home = _targetXY + new Vec2(c * h.X - s * h.Y, s * h.X + c * h.Y);
                 Vec2 d = home - new Vec2(l.Foot.X, l.Foot.Y);
                 double len = d.Length;
                 if (len > lim) _targetXY -= d * ((len - lim) / len);
             }
     }
 
+    /// <summary>The largest distance of a standing foot (not the stepping one) from its home spot, as a fraction of
+    /// the leash.</summary>
+    private double Drift()
+    {
+        QuadrupedParams P = Params;
+        double lim = Leash * Math.Max(P.StepAhead, P.StepAside), worst = 0;
+        double c = Math.Cos(_targetYaw), s = Math.Sin(_targetYaw);
+        for (int i = 0; i < 4; i++)
+        {
+            QuadrupedLeg l = Legs[i];
+            if (l.Phase != LegPhase.Stance || i == _gaitLeg) continue;
+            Vec3 h = l.Hip + new Vec3(0, Math.Sign(l.Hip.Y) * P.Splay, 0);
+            Vec2 home = _targetXY + new Vec2(c * h.X - s * h.Y, s * h.X + c * h.Y);
+            worst = Math.Max(worst, (home - new Vec2(l.Foot.X, l.Foot.Y)).Length / lim);
+        }
+        return worst;
+    }
+
     /// <summary>How far a foot that stays down may get from its home spot, in step lengths.</summary>
     private const double Leash = 1.4;
 
+    private static readonly int[][] Pairs = { new[] { 0, 3 }, new[] { 1, 2 } };
+
+    /// <summary>Trot: a diagonal pair swings while the other stands, then they swap; in a short double support the
+    /// landed pair takes the weight over while the next one hands it off. Feet land where the hip will be at
+    /// mid-stance, so the body moves on at an even speed and stays over the line between the standing pair.</summary>
+    private void Trot(double vx, double vy, double wz)
+    {
+        QuadrupedParams P = Params;
+        double ts = P.TrotSwing, td = P.TrotDouble;
+        double lead = ts + (ts + td) / 2;
+        // no lean in a trot
+        _leanRate += (_lean * -(16.0 * 16.0) - _leanRate * (2 * 16.0)) * Dt;
+        _lean += _leanRate * Dt;
+        KeepFeetInReach();
+        if (_trotPair < 0)
+        {
+            double e0 = PairError(0, vx, vy, wz, lead), e1 = PairError(1, vx, vy, wz, lead);
+            if (!Walking && Math.Max(e0, e1) < SettleError) return;
+            if (!LiftPair(e0 >= e1 ? 0 : 1, vx, vy, wz, lead)) return;
+        }
+        _trotT += Dt;
+        foreach (int i in Pairs[_trotPair])
+        {
+            QuadrupedLeg L = Legs[i];
+            if (L.Phase != LegPhase.Swing) continue;
+            SwingArc(L, ts);
+        }
+        int next = 1 - _trotPair;
+        if (_trotT >= ts)
+        {
+            double e = PairError(next, vx, vy, wz, lead);
+            bool go = Walking || e >= SettleError || PairError(_trotPair, vx, vy, wz, lead) >= SettleError;
+            if (go) foreach (int i in Pairs[next]) Legs[i].Unloading = true;
+            if (_trotT >= ts + td)
+            {
+                foreach (int i in Pairs[next]) Legs[i].Unloading = false;
+                _trotPair = -1;
+                if (go) LiftPair(next, vx, vy, wz, lead);
+            }
+        }
+    }
+
+    private double PairError(int pair, double vx, double vy, double wz, double lead)
+    {
+        double e = 0;
+        foreach (int i in Pairs[pair]) e = Math.Max(e, (Landing(i, vx, vy, wz, lead) - new Vec2(Legs[i].Foot.X, Legs[i].Foot.Y)).Length);
+        return e;
+    }
+
+    /// <summary>Lifts a diagonal pair toward their footholds; false (and stalled) if one of them has none.</summary>
+    private bool LiftPair(int pair, double vx, double vy, double wz, double lead)
+    {
+        var spots = new Vec3[2];
+        for (int k = 0; k < 2; k++)
+        {
+            QuadrupedLeg L = Legs[Pairs[pair][k]];
+            Vec2 want = Landing(Pairs[pair][k], vx, vy, wz, lead);
+            Vec3 hipNow = Position + Mat3.FromQuat(Attitude) * L.Hip;
+            Vec2 fromHip = want - new Vec2(hipNow.X, hipNow.Y);
+            if (fromHip.Length > StepReach) want = new Vec2(hipNow.X, hipNow.Y) + fromHip * (StepReach / fromHip.Length);
+            if (FindFoothold(want, L.Foot) is not Vec3 spot)
+            {
+                Stalled = true;
+                return false;
+            }
+            spots[k] = spot;
+        }
+        Stalled = false;
+        for (int k = 0; k < 2; k++)
+        {
+            QuadrupedLeg L = Legs[Pairs[pair][k]];
+            L.SwingFrom = L.Foot;
+            L.SwingTo = spots[k];
+            L.SwingStart = _time;
+            L.Phase = LegPhase.Swing;
+            L.Unloading = false;
+        }
+        _trotPair = pair;
+        _trotT = 0;
+        return true;
+    }
+
+    /// <summary>Moves a swinging foot along its arc; lands it at the end.</summary>
+    private void SwingArc(QuadrupedLeg L, double tSwing)
+    {
+        double u = MathUtil.Clamp((_time - L.SwingStart) / tSwing, 0, 1);
+        double sm = u * u * (3 - 2 * u);
+        Vec3 a = L.SwingFrom, b = L.SwingTo;
+        double lift = Params.StepHeight + Math.Max(0, b.Z - a.Z);
+        L.Foot = a + (b - a) * sm + new Vec3(0, 0, lift * Math.Sin(Math.PI * u));
+        if (u < 1) return;
+        L.Foot = b;
+        L.Phase = LegPhase.Stance;
+        L.Load = 0;
+        Steps++;
+    }
+
     /// <summary>A foot this far from where it should stand is re-placed even with no command [m].</summary>
     private const double SettleError = 0.03;
+
+    /// <summary>Time for a leg to take up or hand over its weight [s].</summary>
+    private const double LoadTime = 0.08;
 
     /// <summary>How much a needed sideways lean counts against a leg when choosing which one steps [m/m].</summary>
     private const double LeanCost = 1.5;
 
     /// <summary>Where leg <paramref name="i"/> should land: under its hip at the pose the body will have half a stance
     /// after the touchdown.</summary>
-    private Vec2 Landing(int i, double vx, double vy, double wz)
+    private Vec2 Landing(int i, double vx, double vy, double wz, double lead = -1)
     {
         QuadrupedParams P = Params;
-        double lead = P.SwingTime + 1.5 * (P.ShiftTime + P.SwingTime);
+        if (lead < 0) lead = P.SwingTime + 1.5 * (P.ShiftTime + P.SwingTime);
         double turn = MathUtil.Clamp(wz * lead, -0.35, 0.35), yawTd = _targetYaw + turn, c = Math.Cos(_targetYaw), s = Math.Sin(_targetYaw);
         // a step may put the foot at most StepAhead in front of (or behind) its hip: longer steps would bring the
         // hind feet up under the front ones and leave no support area
@@ -343,7 +504,7 @@ public sealed class Quadruped
     {
         var w = new double[4];
         var idx = new List<int>();
-        for (int i = 0; i < 4; i++) if (Legs[i].Phase == LegPhase.Stance) idx.Add(i);
+        for (int i = 0; i < 4; i++) if (Legs[i].Phase == LegPhase.Stance && Legs[i].Load > 1e-3) idx.Add(i);
         if (idx.Count == 0) return w;
         for (int round = 0; round < 3; round++)
         {
@@ -361,8 +522,9 @@ public sealed class Quadruped
             double s1 = 0, sx = 0, sy = 0, sxx = 0, sxy = 0, syy = 0;
             foreach (int i in idx)
             {
-                double x = Legs[i].Foot.X - c.X, y = Legs[i].Foot.Y - c.Y; // relative to the body: b = [1; 0; 0]
-                s1 += 1; sx += x; sy += y; sxx += x * x; sxy += x * y; syy += y * y;
+                // relative to the body: b = [1; 0; 0]; weighted by the load (min sum of w²/load)
+                double x = Legs[i].Foot.X - c.X, y = Legs[i].Foot.Y - c.Y, lw = Legs[i].Load;
+                s1 += lw; sx += lw * x; sy += lw * y; sxx += lw * x * x; sxy += lw * x * y; syy += lw * y * y;
             }
             // first column of the inverse of [[s1,sx,sy],[sx,sxx,sxy],[sy,sxy,syy]]
             double c0 = sxx * syy - sxy * sxy, c1 = -(sx * syy - sxy * sy), c2 = sx * sxy - sxx * sy;
@@ -373,7 +535,7 @@ public sealed class Quadruped
             foreach (int i in idx)
             {
                 double x = Legs[i].Foot.X - c.X, y = Legs[i].Foot.Y - c.Y;
-                w[i] = ok ? (c0 + c1 * x + c2 * y) / det : 1.0 / idx.Count;
+                w[i] = ok ? Legs[i].Load * (c0 + c1 * x + c2 * y) / det : 1.0 / idx.Count;
                 if (w[i] < 0) neg = true;
             }
             if (!neg || idx.Count <= 1) break;
@@ -406,9 +568,22 @@ public sealed class Quadruped
         Vec3 wWorld = R * AngularVelocity;
         var target = new Vec3(_targetXY.X + _lean.X, _targetXY.Y + _lean.Y, StanceZ() + P.StandHeight - P.Hip.Z);
         TargetPosition = target;
-        Mat3 Rt = Mat3.FromQuat(Quat.FromAxisAngle(Vec3.UnitZ, _targetYaw));
+        Quat qt = Quat.FromAxisAngle(Vec3.UnitZ, _targetYaw) * Quat.FromAxisAngle(Vec3.UnitY, -_pitch);
+        Mat3 Rt = Mat3.FromQuat(qt);
+        // attitude: a PD torque toward the target attitude (yaw is left mostly to the hip springs), made by the
+        // standing feet with the least force (each pushes sideways to its lever arm); on two feet this is what
+        // keeps the body from rolling over the line between them
+        Quat qe = qt * new Quat(Attitude.W, -Attitude.X, -Attitude.Y, -Attitude.Z);
+        Vec3 err = new Vec3(qe.X, qe.Y, qe.Z) * (qe.W < 0 ? -2 : 2);
+        err = new Vec3(err.X, err.Y, err.Z * 0.3);
+        Vec3 tauAtt = (err * P.AttitudeStiff - wWorld * P.AttitudeDamp) * (Gait == WalkerGait.Trot ? 1 : P.CrawlAttitude);
+        double rr = 0;
+        foreach (QuadrupedLeg l in Legs) if (l.Phase == LegPhase.Stance) { Vec3 rv = l.Foot - Position; rr += l.Load * Vec3.Dot(rv, rv); }
         int stance = 0;
         foreach (QuadrupedLeg l in Legs) if (l.Phase == LegPhase.Stance) stance++;
+        foreach (QuadrupedLeg l in Legs)
+            l.Load = l.Phase == LegPhase.Swing ? 0
+                : MathUtil.Clamp(l.Load + (l.Unloading ? -Dt : Dt) / (Gait == WalkerGait.Trot ? P.TrotDouble : LoadTime), 0, 1);
         Vec3 force = new(0, 0, -P.BodyMass * G), torque = Vec3.Zero;
         bool active = !Fallen && !Trapped;
         double[] share = WeightShares(new Vec2(Position.X, Position.Y));
@@ -428,7 +603,8 @@ public sealed class Quadruped
             {
                 Vec3 e = target + Rt * l.Hip - hip;
                 f = new Vec3(P.StiffXY * e.X - P.DampXY * vHip.X, P.StiffXY * e.Y - P.DampXY * vHip.Y,
-                    P.StiffZ * e.Z - P.DampZ * vHip.Z + P.BodyMass * G * share[li]);
+                    P.StiffZ * e.Z - P.DampZ * vHip.Z) * l.Load + new Vec3(0, 0, P.BodyMass * G * share[li]);
+                if (rr > 1e-6) f += Vec3.Cross(tauAtt, l.Foot - Position) * (l.Load / rr);
                 if (f.Length > P.Strength) f *= P.Strength / f.Length;
             }
             // a folded leg is a hard stop (the body sits on its knees), whatever the motors do
