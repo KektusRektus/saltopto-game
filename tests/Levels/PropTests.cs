@@ -52,7 +52,7 @@ public class PropTests
     {
         var w = new PropWorld(Flat());
         int c = w.AddCrate(new Vec2(0, 0), new Vec3(0.3, 0.2, 0.15), 0.8);
-        Prop p = w.Props[c];
+        LooseObject p = w.Props[c];
         // friction 0.5 · 0.8 kg · g ≈ 3.9 N
         Run(w, 1, () => w.Push(c, p.Position, new Vec3(3, 0, 0)));
         Assert.Equal(0, p.Position.X, 6);
@@ -71,14 +71,14 @@ public class PropTests
         var w = new PropWorld(Flat((x, y) => x > 0 ? -0.2 * x : 0)); // 11° down toward +x
         int s = w.AddStone(new Vec2(0.5, 0), 0.05, 0.4);
         Run(w, 1);
-        Prop p = w.Props[s];
+        LooseObject p = w.Props[s];
         _out.WriteLine($"on the slope after 1 s: x {p.Position.X:F2} v {p.Velocity.X:F2}");
         // a solid sphere rolls down with 5/7 g sinα
         Assert.InRange(p.Position.X - 0.5, 0.5 * 5.0 / 7 * 9.81 * 0.196 * 0.8, 0.5 * 5.0 / 7 * 9.81 * 0.196 * 1.05);
 
         var w2 = new PropWorld(Flat());
         int s2 = w2.AddStone(new Vec2(0, 0), 0.05, 0.4);
-        Prop q = w2.Props[s2];
+        LooseObject q = w2.Props[s2];
         // a foot pressing down 2 cm off the top (toward -x) tips it like a lever: it rolls toward -x
         Run(w2, 0.3, () => w2.Push(s2, q.Position + new Vec3(-0.02, 0, 0.046), new Vec3(0, 0, -6)));
         _out.WriteLine($"pressed off-centre: x {q.Position.X:F3}");
@@ -169,7 +169,7 @@ public class PropTests
             foreach (QuadrupedLeg l in q.Legs) if (l.OnProp) onStone++;
         }
         double moved = 0;
-        foreach (Prop p in w.Props) moved = Math.Max(moved, p.Position.Y - 0.11);
+        foreach (LooseObject p in w.Props) moved = Math.Max(moved, p.Position.Y - 0.11);
         _out.WriteLine($"walker x {q.Position.X:F2} fallen {q.Fallen}; feet on stones {onStone} ticks, slips {q.FootSlips}, a stone moved {moved:F3} m");
         Assert.True(onStone > 0, "never stood on a stone");
         Assert.True(q.FootSlips > 0 || moved > 0.02, "no stone ever moved");

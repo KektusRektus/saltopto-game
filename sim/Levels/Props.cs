@@ -8,7 +8,7 @@ namespace Saltopto.Sim.Levels;
 public enum PropShape { Crate, Stone }
 
 /// <summary>One loose object (new, not in the reference). Its state is the truth; robots only feel or measure it.</summary>
-public sealed class Prop
+public sealed class LooseObject
 {
     public PropShape Shape { get; init; }
     /// <summary>Crate: half size along its own x, y, z [m].</summary>
@@ -65,11 +65,11 @@ public sealed class PropWorld : ITerrain, IPropSupport
     public PropWorld(ITerrain ground) => _ground = ground;
 
     public ITerrain Ground => _ground;
-    public List<Prop> Props { get; } = new();
+    public List<LooseObject> Props { get; } = new();
 
     public int AddCrate(Vec2 at, Vec3 size, double mass, double yaw = 0, int material = Levels.Materials.Wood, string kind = "crate")
     {
-        var p = new Prop
+        var p = new LooseObject
         {
             Shape = PropShape.Crate, HalfExtents = size * 0.5, Mass = mass, Material = material, Kind = kind,
             Attitude = Quat.FromAxisAngle(Vec3.UnitZ, yaw),
@@ -81,7 +81,7 @@ public sealed class PropWorld : ITerrain, IPropSupport
 
     public int AddStone(Vec2 at, double radius, double mass, int material = Levels.Materials.DarkRock, string kind = "stone")
     {
-        var p = new Prop { Shape = PropShape.Stone, Radius = radius, Mass = mass, Material = material, Kind = kind };
+        var p = new LooseObject { Shape = PropShape.Stone, Radius = radius, Mass = mass, Material = material, Kind = kind };
         p.Position = new Vec3(at.X, at.Y, _ground.TopAt(at.X, at.Y) + radius);
         Props.Add(p);
         return Props.Count - 1;
@@ -91,7 +91,7 @@ public sealed class PropWorld : ITerrain, IPropSupport
 
     public void Step(double dt)
     {
-        foreach (Prop p in Props)
+        foreach (LooseObject p in Props)
         {
             if (p.Shape == PropShape.Crate) StepCrate(p, dt);
             else StepStone(p, dt);
@@ -99,7 +99,7 @@ public sealed class PropWorld : ITerrain, IPropSupport
         }
     }
 
-    private double CrateFloor(Prop p, Vec2 at)
+    private double CrateFloor(LooseObject p, Vec2 at)
     {
         Mat3 r = Mat3.FromQuat(p.Attitude);
         double z = _ground.TopAt(at.X, at.Y);
@@ -111,7 +111,7 @@ public sealed class PropWorld : ITerrain, IPropSupport
         return z;
     }
 
-    private void StepCrate(Prop p, double dt)
+    private void StepCrate(LooseObject p, double dt)
     {
         Vec3 h = p.HalfExtents;
         double floor = CrateFloor(p, new Vec2(p.Position.X, p.Position.Y)), rest = floor + h.Z;
@@ -159,7 +159,7 @@ public sealed class PropWorld : ITerrain, IPropSupport
         }
     }
 
-    private void StepStone(Prop p, double dt)
+    private void StepStone(LooseObject p, double dt)
     {
         double rad = p.Radius, rest = _ground.TopAt(p.Position.X, p.Position.Y) + rad;
         if (p.Position.Z > rest + 1e-3 || p.Velocity.Z > 0)
@@ -204,7 +204,7 @@ public sealed class PropWorld : ITerrain, IPropSupport
     }
 
     /// <summary>Pushes the object out of a wall (a point of its outline inside something solid) and stops it going in.</summary>
-    private void WallOut(Prop p, Vec3 at)
+    private void WallOut(LooseObject p, Vec3 at)
     {
         if (_ground.Contact(at) is not { } c || c.Depth <= 0) return;
         var nh = new Vec3(c.Normal.X, c.Normal.Y, 0);
@@ -228,7 +228,7 @@ public sealed class PropWorld : ITerrain, IPropSupport
 
     public void Push(int id, Vec3 point, Vec3 force)
     {
-        Prop p = Props[id];
+        LooseObject p = Props[id];
         p.Force += force;
         p.Torque += Vec3.Cross(point - p.Position, force);
     }
@@ -239,7 +239,7 @@ public sealed class PropWorld : ITerrain, IPropSupport
         double bd = tol;
         for (int i = 0; i < Props.Count; i++)
         {
-            Prop p = Props[i];
+            LooseObject p = Props[i];
             double d;
             if (p.Shape == PropShape.Crate)
             {
@@ -264,7 +264,7 @@ public sealed class PropWorld : ITerrain, IPropSupport
 
     public Vec3 NormalAt(int id, Vec3 q)
     {
-        Prop p = Props[id];
+        LooseObject p = Props[id];
         if (p.Shape == PropShape.Stone) return (q - p.Position).Normalized();
         Vec3 l = ToLocal(id, q), h = p.HalfExtents;
         // the face it is nearest to
@@ -282,7 +282,7 @@ public sealed class PropWorld : ITerrain, IPropSupport
         normal = Vec3.UnitZ;
         for (int i = 0; i < Props.Count; i++)
         {
-            Prop p = Props[i];
+            LooseObject p = Props[i];
             double d;
             if (p.Shape == PropShape.Stone)
             {
@@ -324,7 +324,7 @@ public sealed class PropWorld : ITerrain, IPropSupport
         top = double.MinValue;
         for (int i = 0; i < Props.Count; i++)
         {
-            Prop p = Props[i];
+            LooseObject p = Props[i];
             double z;
             if (p.Shape == PropShape.Crate)
             {
@@ -358,7 +358,7 @@ public sealed class PropWorld : ITerrain, IPropSupport
         double tBest = best?.T ?? tMax;
         for (int i = 0; i < Props.Count; i++)
         {
-            Prop p = Props[i];
+            LooseObject p = Props[i];
             if (p.Shape == PropShape.Stone)
             {
                 Vec3 oc = o - p.Position;

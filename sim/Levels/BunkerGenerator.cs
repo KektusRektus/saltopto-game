@@ -351,7 +351,7 @@ public static class BunkerGenerator
     }
 
     /// <summary>Raises a bump of gravel/rock in the heightfield. Reference: <c>Terrain.stampRubble</c>.</summary>
-    private static void StampRubble(Terrain ter, double cx, double cy, double r, double height, Rng rng)
+    public static void StampRubble(Terrain ter, double cx, double cy, double r, double height, Rng rng)
     {
         int N = ter.N;
         double res = ter.Resolution, o = ter.Origin;
