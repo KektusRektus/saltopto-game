@@ -219,6 +219,10 @@ public sealed partial class Quadruped
                 if (!Reachable(leg, spot.Value, face)) spot = null;
             }
             else spot = FindFoothold(leg, Landing(leg, vx, vy, wz), StepReach);
+            // a step to (nearly) where the foot already is gains nothing: stepping in place forever at an edge is
+            // being stuck too
+            if (spot is Vec3 sp && !rearUp && L.Face is null
+                && new Vec2(sp.X - L.Foot.X, sp.Y - L.Foot.Y).Length < 0.015 && Math.Abs(sp.Z - L.Foot.Z) < 0.01) spot = null;
             if (spot is null)
             {
                 Stalled = true; // nowhere to step: stand and wait for another command
@@ -536,6 +540,25 @@ public sealed partial class Quadruped
 
     /// <summary>Time for a leg to take up or hand over its weight [s].</summary>
     private const double LoadTime = 0.08;
+
+    /// <summary>The share of its strength a leg is expected to push with <paramref name="ahead"/> seconds from now:
+    /// a standing leg ramps its load up or (handing it off) down, a swinging leg pushes from when it lands, a free
+    /// one not at all (for the body MPC).</summary>
+    private double PlannedLoad(QuadrupedLeg l, double ahead)
+    {
+        double ramp = Gait == WalkerGait.Trot ? Params.TrotDouble : LoadTime;
+        switch (l.Phase)
+        {
+            case LegPhase.Stance:
+                return l.Unloading ? Math.Max(0, l.Load - ahead / ramp) : Math.Min(1, l.Load + ahead / ramp);
+            case LegPhase.Swing:
+                double dur = l.Replacing || Gait != WalkerGait.Trot ? Params.SwingTime : Params.TrotSwing;
+                double land = l.SwingStart + dur - _time;
+                return ahead <= land ? 0 : Math.Min(1, (ahead - land) / ramp);
+            default:
+                return 0;
+        }
+    }
 
     /// <summary>How much a needed sideways lean counts against a leg when choosing which one steps [m/m].</summary>
     private const double LeanCost = 1.5;

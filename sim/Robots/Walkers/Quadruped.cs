@@ -44,6 +44,17 @@ public sealed partial class Quadruped
     private readonly IPropSupport? _props;
     private readonly Vec3 _inertia;
     private double _time, _fallT;
+    // the body MPC: its last plan of the standing feet's forces, when it was made and for which feet
+    private readonly BodyMpc _mpc = new();
+    /// <summary>The body MPC (for its statistics).</summary>
+    public BodyMpc Mpc => _mpc;
+    private readonly Vec3[] _mpcForce = new Vec3[4];
+    private readonly MpcContact[] _mpcContacts = new MpcContact[4];
+    private double _mpcT = double.NegativeInfinity;
+    private int _mpcFeet = -1;
+    private bool _mpcOk;
+    private Vec3 _lastTarget, _vTarget;
+    private double _lastYaw, _wTarget;
 
     public Quadruped(QuadrupedParams p, ITerrain terrain, IFootholds footholds, Vec2 spawn, double yaw = 0)
     {
@@ -109,6 +120,12 @@ public sealed partial class Quadruped
             Plant(l);
         }
         ResetFirmware(spawn, yaw);
+        _mpcT = double.NegativeInfinity;
+        _mpcFeet = -1;
+        _vTarget = Vec3.Zero;
+        _lastTarget = new Vec3(spawn.X, spawn.Y, Position.Z);
+        _lastYaw = yaw;
+        _wTarget = 0;
         Fallen = Trapped = Stalled = false;
         _fallT = 0;
         Steps = 0;
@@ -176,6 +193,16 @@ public sealed partial class Quadruped
                 : MathUtil.Clamp(l.Load + (l.Unloading ? -Dt : Dt) / (Gait == WalkerGait.Trot ? P.TrotDouble : LoadTime), 0, 1);
         Vec3 force = new(0, 0, -P.BodyMass * G), torque = Vec3.Zero;
         bool active = !Fallen && !Trapped;
+        // how fast the target moves (the MPC tracks the motion, not just the spot)
+        _vTarget += ((target - _lastTarget) * (1 / Dt) - _vTarget) * (Dt / 0.05);
+        _lastTarget = target;
+        double yawT = qt.Yaw, dy = Math.Atan2(Math.Sin(yawT - _lastYaw), Math.Cos(yawT - _lastYaw));
+        _wTarget += (dy / Dt - _wTarget) * (Dt / 0.05);
+        _lastYaw = yawT;
+        // the MPC carries the trot (a dynamic gait: two feet down, the body falling between them); the crawl is
+        // quasi-static and its lean expects each foot to carry its geometric share, which the springs give and the
+        // MPC (free to load any foot) does not
+        _mpcOk = active && P.UseMpc && Gait == WalkerGait.Trot && !_rearing && PlanForces(R, wWorld, target, qt);
         double[] share = WeightShares(new Vec2(Position.X, Position.Y));
         for (int li = 0; li < 4; li++)
         {
@@ -191,7 +218,7 @@ public sealed partial class Quadruped
                 // (stretched out a little past its reach it only stops pushing and the body sinks onto it; the gait
                 // steps it soon)
                 if (!LegKinematics.InLimits(P, rb.Length > P.MaxReach ? rb * (P.MaxReach / rb.Length) : rb, l.Side, 0.04)
-                    || rb.Length > 1.15 * P.MaxReach)
+                    || rb.Length > 1.04 * P.MaxReach)
                 {
                     // the joints cannot hold the foot there any more: the leg lets it go
                     l.OutOfReach = true;
@@ -281,7 +308,12 @@ public sealed partial class Quadruped
         Vec3 leg = hip - l.Foot;
         double len = leg.Length;
         Vec3 f = Vec3.Zero;
-        if (active)
+        if (active && _mpcOk)
+        {
+            // the planned force (a leg stretched past what it may hold has been let go before this)
+            f = _mpcForce[li];
+        }
+        else if (active)
         {
             Vec3 e = target + Rt * l.Hip - hip;
             f = new Vec3(P.StiffXY * e.X - P.DampXY * vHip.X, P.StiffXY * e.Y - P.DampXY * vHip.Y,
@@ -290,7 +322,16 @@ public sealed partial class Quadruped
         }
         // the ground can only push, and only within the friction cone
         Vec3 n = l.Face ?? (l.On >= 0 ? _props!.NormalAt(l.On, l.Foot) : GroundNormal(l.Foot));
-        if (l.Face is not null && active)
+        if (active && _mpcOk)
+        {
+            // the solver meets the friction pyramid only to its tolerance: keep the plan safely inside the cone, so
+            // an almost-sliding foot does not creep a little every step
+            double fn0 = Vec3.Dot(f, n);
+            Vec3 ft0 = f - n * fn0;
+            double lim0 = 9 * P.Friction * Math.Max(fn0, 0);
+            if (ft0.Length > lim0) f = n * fn0 + ft0 * (lim0 / ft0.Length);
+        }
+        if (l.Face is not null && active && !_mpcOk)
         {
             // a foot against a wall presses into it hard enough for friction to hold what it carries
             double fn0 = Vec3.Dot(f, n);
@@ -309,11 +350,15 @@ public sealed partial class Quadruped
             if (ft.Length > lim)
             {
                 f = n * fn + ft * (lim / ft.Length);
-                l.Slipping = true;
-                // the foot slides with the hip a little
-                Vec3 slide = vHip - n * Vec3.Dot(vHip, n);
-                l.Foot += slide * Dt;
-                if (l.On >= 0) l.OnLocal = _props!.ToLocal(l.On, l.Foot);
+                // (an unloaded foot pushed a hair sideways just rests: no slide for less than a few grams)
+                if (ft.Length - lim > 0.005 * P.BodyMass * G)
+                {
+                    l.Slipping = true;
+                    // the foot slides with the hip a little
+                    Vec3 slide = vHip - n * Vec3.Dot(vHip, n);
+                    l.Foot += slide * Dt;
+                    if (l.On >= 0) l.OnLocal = _props!.ToLocal(l.On, l.Foot);
+                }
             }
         }
         l.Force = f;
@@ -323,6 +368,43 @@ public sealed partial class Quadruped
         // the leg is massless and its joint motors push against the body, so the body gets the ground's push
         // as if it acted at the foot (a force at the hip alone would need a free ball joint there)
         torque += Vec3.Cross(l.Foot - Position, f);
+    }
+
+    /// <summary>
+    /// Plans the standing feet's forces with the body MPC, again every <see cref="QuadrupedParams.MpcPeriod"/> or as
+    /// soon as a foot comes down or lifts. The reference is the gait's target pose moving at its speed; each foot's
+    /// strength over the horizon follows the gait (a foot handing its load off pushes less and less, a swinging one
+    /// from when it lands). False if there is nothing to plan or the plan failed (the hip springs take over).
+    /// </summary>
+    private bool PlanForces(Mat3 r, Vec3 wWorld, Vec3 target, Quat qt)
+    {
+        QuadrupedParams P = Params;
+        int feet = 0;
+        for (int i = 0; i < 4; i++) if (Legs[i].Phase == LegPhase.Stance) feet |= 1 << i;
+        if (feet == 0) return false;
+        if (feet == _mpcFeet && _time - _mpcT < P.MpcPeriod - 1e-9) return _mpcOk;
+        _mpcFeet = feet;
+        double since = _time - _mpcT;
+        _mpcT = _time;
+        for (int i = 0; i < 4; i++)
+        {
+            QuadrupedLeg l = Legs[i];
+            ref MpcContact c = ref _mpcContacts[i];
+            if (c.FMax is null || c.FMax.Length != _mpc.Horizon) c.FMax = new double[_mpc.Horizon];
+            c.Foot = l.Phase == LegPhase.Swing ? l.SwingTo : l.Foot;
+            c.Normal = l.Phase == LegPhase.Swing ? l.SwingFace ?? GroundNormal(l.SwingTo)
+                : l.Face ?? (l.On >= 0 ? _props!.NormalAt(l.On, l.Foot) : GroundNormal(l.Foot));
+            c.Mu = 0.6 * P.Friction; // a pyramid: along its diagonal it allows √2 times this, still inside the cone
+            bool reach = (l.Foot - (Position + r * l.Hip)).Length <= 1.04 * P.MaxReach;
+            for (int k = 0; k < _mpc.Horizon; k++)
+                c.FMax[k] = l.Phase == LegPhase.Stance && !reach ? 0 : P.Strength * PlannedLoad(l, k * _mpc.Step);
+        }
+        // the attitude to reach, as a rotation vector from the current one (world frame)
+        Quat qe = qt * new Quat(Attitude.W, -Attitude.X, -Attitude.Y, -Attitude.Z);
+        Vec3 theta = new Vec3(qe.X, qe.Y, qe.Z) * (qe.W < 0 ? -2 : 2);
+        // (a big turn, rearing up say, is made a bit at a time: the plan is linear about the current attitude)
+        if (theta.Length > 0.3) theta *= 0.3 / theta.Length;
+        return _mpc.Solve(P.BodyMass, _inertia, r, Position, Velocity, wWorld, target, _vTarget, theta, new Vec3(0, 0, _wTarget), _mpcContacts, _mpcForce, since);
     }
 
     /// <summary>A free leg drives its foot toward its command (at <see cref="QuadrupedParams.FreeSpeed"/>); where

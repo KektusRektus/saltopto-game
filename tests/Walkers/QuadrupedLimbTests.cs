@@ -220,6 +220,30 @@ public class QuadrupedLimbTests
     }
 
     [Fact]
+    public void The_trot_is_carried_by_the_body_mpc_and_the_crawl_by_the_hip_springs()
+    {
+        var q = Make(Flat());
+        q.Input.Velocity = new Vec2(1, 0);
+        q.Run(3);
+        Assert.Equal(0, q.Mpc.Solves); // the crawl is quasi-static: the springs share the weight as its lean expects
+        q.Input.Gait = WalkerGait.Trot;
+        double maxTilt = 0;
+        for (int i = 0; i < 100; i++)
+        {
+            q.Run(0.05);
+            maxTilt = Math.Max(maxTilt, Math.Acos(Math.Clamp((Mat3.FromQuat(q.Attitude) * Vec3.UnitZ).Z, -1, 1)) / MathUtil.Deg);
+        }
+        double planEvery = 5.0 / q.Mpc.Solves;
+        _out.WriteLine($"solves {q.Mpc.Solves} (every {planEvery * 1000:F0} ms), {q.Mpc.TotalIterations / (double)q.Mpc.Solves:F0} iterations each, " +
+            $"last {q.Mpc.LastStatus}, speed {q.Velocity.X:F2} m/s, tilt {maxTilt:F1}°");
+        Assert.False(q.Fallen);
+        Assert.True(planEvery < 0.03, "the trot is not planned by the MPC");
+        Assert.NotEqual(QpStatus.Failed, q.Mpc.LastStatus);
+        Assert.True(maxTilt < 10, $"tilted {maxTilt:F1}°");
+        Assert.True(q.Velocity.X > 0.5 * q.Params.TrotMaxSpeed, $"only {q.Velocity.X:F2} m/s");
+    }
+
+    [Fact]
     public void A_trotting_walker_stops_at_a_ledge_instead_of_running_off_it()
     {
         // on a 25 cm platform that ends at x = 0.8

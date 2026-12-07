@@ -41,6 +41,12 @@ public sealed record QuadrupedParams
     /// <summary>Standing height of the hips above the feet [m].</summary>
     public double StandHeight { get; init; } = 0.18;
 
+    /// <summary>Trotting, the standing feet's forces come from a convex MPC of the body (planned over a short
+    /// horizon, inside each foot's friction pyramid); off (and in the crawl, rearing up or getting up) they are
+    /// the hip springs below.</summary>
+    public bool UseMpc { get; init; } = true;
+    /// <summary>How often the MPC plans again when no foot comes down or lifts meanwhile [s].</summary>
+    public double MpcPeriod { get; init; } = 0.025;
     /// <summary>Leg spring and damper, vertical and horizontal [N/m, N·s/m].</summary>
     public double StiffZ { get; init; } = 600;
     public double DampZ { get; init; } = 22;
