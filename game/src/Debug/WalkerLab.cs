@@ -25,7 +25,8 @@ public partial class WalkerLab : Node3D
     private PropWorld _world = null!;
     private Quadruped _q = null!;
     private int _toppleN;
-    private bool _knowsPit = true, _trot, _sit;
+    private bool _knowsPit = true, _sit;
+    private WalkerGait _gait = WalkerGait.Auto;
     private MeshInstance3D _body = null!, _zone = null!;
     private readonly MeshInstance3D[] _segments = new MeshInstance3D[8];
     private readonly StandardMaterial3D[] _legMats = new StandardMaterial3D[4];
@@ -42,7 +43,8 @@ public partial class WalkerLab : Node3D
         foreach (string a in OS.GetCmdlineUserArgs())
         {
             if (a == "--walk") _autoWalk = true;
-            else if (a == "--trot") _trot = true;
+            else if (a == "--trot") _gait = WalkerGait.Trot;
+            else if (a == "--crawl") _gait = WalkerGait.Crawl;
             else if (a.StartsWith("--shot=")) _shotPath = a["--shot=".Length..];
             else if (a.StartsWith("--shot-at=")) _shotAt = double.Parse(a["--shot-at=".Length..], System.Globalization.CultureInfo.InvariantCulture);
         }
@@ -140,7 +142,7 @@ public partial class WalkerLab : Node3D
         switch (k.Keycode)
         {
             case Key.R: BuildWorld(); break;
-            case Key.T: _trot = !_trot; break;
+            case Key.T: _gait = (WalkerGait)(((int)_gait + 1) % 3); break; // crawl, trot, auto
             case Key.H: _sit = !_sit; break;
             case Key.P:
                 // tip it over where it stands, onto a side or its back in turn
@@ -159,11 +161,13 @@ public partial class WalkerLab : Node3D
     public override void _Process(double delta)
     {
         static double Axis(Key plus, Key minus) => (Input.IsKeyPressed(plus) ? 1 : 0) - (Input.IsKeyPressed(minus) ? 1 : 0);
-        double vMax = _trot ? _q.Params.TrotMaxSpeed : _q.Params.MaxSpeed;
+        // (crawling by hand it is asked for the crawl's speed; trotting or on auto, for the trot's)
+        bool fast = _gait != WalkerGait.Crawl;
+        double vMax = fast ? _q.Params.TrotMaxSpeed : _q.Params.MaxSpeed;
         _q.Input.Velocity = new Vec2(Axis(Key.I, Key.K) * vMax, Axis(Key.J, Key.L) * vMax);
-        _q.Input.TurnRate = Axis(Key.U, Key.O) * (_trot ? _q.Params.TrotMaxTurn : _q.Params.MaxTurn);
+        _q.Input.TurnRate = Axis(Key.U, Key.O) * (fast ? _q.Params.TrotMaxTurn : _q.Params.MaxTurn);
         if (_autoWalk) _q.Input.Velocity = new Vec2(vMax, 0);
-        _q.Input.Gait = _trot ? WalkerGait.Trot : WalkerGait.Crawl;
+        _q.Input.Gait = _gait;
         _q.Input.SitUp = _sit;
         _q.Input.RearUp = Input.IsKeyPressed(Key.B);
         int ticks = (int)Math.Round(Math.Min(delta, 0.05) / Quadruped.Dt);
@@ -181,10 +185,15 @@ public partial class WalkerLab : Node3D
         }
         _zone.Visible = _knowsPit;
         DrawLegs();
-        _hud.Text = $"WALKER LAB · I/K fwd  J/L side  U/O turn  T gait: {(_q.Gait == WalkerGait.Trot ? "TROT" : "CRAWL")}  H sit: {(_sit ? "yes" : "no")}  " +
+        string walking = _q.Gait == WalkerGait.Trot ? "trot" : "crawl";
+        string gaitText = _gait == WalkerGait.Auto ? $"AUTO ({walking})" : walking.ToUpperInvariant();
+        string mpc = _q.Gait == WalkerGait.Trot ? $"{_q.Mpc.LastStatus}, {_q.Mpc.Solves} plans" : "off (crawl: hip springs)";
+        _hud.Text = $"WALKER LAB · I/K fwd  J/L side  U/O turn  T gait: {gaitText}  H sit: {(_sit ? "yes" : "no")}  " +
                     $"F pit known: {(_knowsPit ? "yes" : "no")}  R reset\n" +
                     $"t {_q.Time:F1} s  steps {_q.Steps}  slips {_q.FootSlips}  speed {Math.Sqrt(_q.Velocity.X * _q.Velocity.X + _q.Velocity.Y * _q.Velocity.Y) * 100:F0} cm/s  " +
-                    $"nose {_q.Nose.Z * 100:F0} cm  get-ups {_q.Recoveries}" +
+                    $"nose {_q.Nose.Z * 100:F0} cm  get-ups {_q.Recoveries}\n" +
+                    $"mix {_q.GaitMix:F2}  [speed {_q.MixDemand:F2} · ground {_q.MixGround:F2} · steady {_q.MixSteady:F2}]  " +
+                    $"MPC {mpc}" +
                     (_q.Rearing ? "  REARING" : "") + (_q.Fallen ? "  FALLEN" : "") + (_q.Trapped ? "  TRAPPED" : "") + (_q.Stalled ? "  STALLED (no foothold)" : "");
 
         _clock += delta;

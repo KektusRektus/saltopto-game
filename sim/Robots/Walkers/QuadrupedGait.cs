@@ -41,6 +41,7 @@ public sealed partial class Quadruped
         _rearing = false;
         _rightT = _rightOkT = 0;
         foreach (QuadrupedLeg l in Legs) l.Replacing = false;
+        ResetMixer();
     }
 
     private bool Walking => Math.Abs(Input.Velocity.X) + Math.Abs(Input.Velocity.Y) > 1e-3 || Math.Abs(Input.TurnRate) > 1e-3;
@@ -49,11 +50,12 @@ public sealed partial class Quadruped
     {
         QuadrupedParams P = Params;
         _vBody += (new Vec2(Velocity.X, Velocity.Y) - _vBody) * (Dt / 0.1);
+        UpdateMixer();
         // a lost foot is put back down first, one at a time, and the gait waits for it (after a step it has begun)
         if (ReplaceFreeLegs() && _gaitLeg < 0 && _trotPair < 0) return;
         // the gait changes only between steps; rearing is done in the crawl
         bool between = _gaitLeg < 0 && _trotPair < 0;
-        if (between) Gait = Input.RearUp || _rearing ? WalkerGait.Crawl : Input.Gait;
+        if (between) Gait = Input.RearUp || _rearing ? WalkerGait.Crawl : Input.Gait == WalkerGait.Auto ? MixedGait() : Input.Gait;
         if (Input.RearUp && !_rearing && between && _pitch <= 0) StartRear();
         if (!Input.RearUp) _rearing = false;
         // sitting up: only between steps, and no walking until it is back on its feet (rearing with nothing ahead
@@ -69,9 +71,11 @@ public sealed partial class Quadruped
             _vCmd = new Vec2(0, 0);
             return;
         }
-        double vMax = Gait == WalkerGait.Trot ? P.TrotMaxSpeed : P.MaxSpeed;
+        // (the mixer lets the trot use less of its extra speed and turn as the ground or the footing worsens)
+        double share = MixedTrotShare;
+        double vMax = Gait == WalkerGait.Trot ? P.MaxSpeed + (P.TrotMaxSpeed - P.MaxSpeed) * share : P.MaxSpeed;
         double vx = MathUtil.Clamp(Input.Velocity.X, -vMax, vMax), vy = MathUtil.Clamp(Input.Velocity.Y, -vMax, vMax) * 0.6;
-        double wMax = Gait == WalkerGait.Trot ? P.TrotMaxTurn : P.MaxTurn;
+        double wMax = Gait == WalkerGait.Trot ? P.MaxTurn + (P.TrotMaxTurn - P.MaxTurn) * share : P.MaxTurn;
         double wz = MathUtil.Clamp(Input.TurnRate, -wMax, wMax);
         bool walking = Walking;
         if (_rearing)
@@ -430,7 +434,9 @@ public sealed partial class Quadruped
                 foreach (int i in Pairs[_trotPair])
                     if (Legs[i].Phase == LegPhase.Swing && !Legs[i].Replacing) Touchdown(Legs[i], Legs[i].SwingTo);
                 _trotPair = -1;
-                if (go) LiftPair(next, vx, vy, wz, lead);
+                // (all four down: the mixer may hand over to the crawl here, so the next pair stays down)
+                bool toCrawl = Input.Gait == WalkerGait.Auto && MixedGait() == WalkerGait.Crawl;
+                if (go && !toCrawl) LiftPair(next, vx, vy, wz, lead);
             }
         }
     }

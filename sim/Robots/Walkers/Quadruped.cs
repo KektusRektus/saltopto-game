@@ -21,8 +21,9 @@ public sealed class WalkerInput
 
 /// <summary>Crawl: one leg in the air at a time, the body always over the other three (statically stable, slow, for
 /// rough ground and chosen footholds). Trot: the diagonal pairs step in turn (dynamically balanced, smooth and quick,
-/// for even ground).</summary>
-public enum WalkerGait { Crawl, Trot }
+/// for even ground). Auto: the gait mixer chooses (and limits the trot) by the speed asked for, the ground ahead and
+/// how steady the body is; <see cref="Quadruped.Gait"/> says which it walks.</summary>
+public enum WalkerGait { Crawl, Trot, Auto }
 
 /// <summary>
 /// A four-legged walker (new, not in the reference). The body is a rigid body with all six degrees of freedom. A leg
