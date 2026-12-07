@@ -1,0 +1,189 @@
+using System;
+using Saltopto.Sim.Levels;
+using Saltopto.Sim.Numerics;
+using Saltopto.Sim.Robots.Walkers;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Saltopto.Tests.Walkers;
+
+/// <summary>The quadruped's legs as limbs: joint limits, free legs that push on things, getting up after a fall,
+/// climbing onto a box, rearing up against a wall, and the trot catching itself after a shove.</summary>
+public class QuadrupedLimbTests
+{
+    private readonly ITestOutputHelper _out;
+    public QuadrupedLimbTests(ITestOutputHelper o) => _out = o;
+
+    private static Terrain Flat(Action<Terrain>? build = null)
+    {
+        var t = new Terrain(10, 0.05);
+        build?.Invoke(t);
+        t.BuildGrid();
+        return t;
+    }
+
+    private static Quadruped Make(Terrain t) => new(new QuadrupedParams(), t, new TerrainFootholds(t), new Vec2(0, 0));
+
+    private static double Tilt(Quadruped q) => Math.Acos(MathUtil.Clamp((Mat3.FromQuat(q.Attitude) * Vec3.UnitZ).Z, -1, 1)) / MathUtil.Deg;
+
+    /// <summary>The longest hip-to-foot distance over all legs.</summary>
+    private static double LongestLeg(Quadruped q)
+    {
+        Mat3 r = Mat3.FromQuat(q.Attitude);
+        double m = 0;
+        foreach (QuadrupedLeg l in q.Legs) m = Math.Max(m, (l.Foot - (q.Position + r * l.Hip)).Length);
+        return m;
+    }
+
+    [Theory]
+    [InlineData(90)]
+    [InlineData(-90)]
+    [InlineData(180)]
+    [InlineData(130)]
+    public void A_toppled_walker_gets_back_up_and_its_legs_stay_legs(double rollDeg)
+    {
+        var q = Make(Flat());
+        q.Topple(new Vec2(0, 0), Quat.FromAxisAngle(Vec3.UnitX, rollDeg * MathUtil.Deg));
+        Assert.True(q.Fallen);
+        double longest = 0, t = 0;
+        while (q.Fallen && t < 20)
+        {
+            q.Step();
+            t += Quadruped.Dt;
+            longest = Math.Max(longest, LongestLeg(q));
+        }
+        _out.WriteLine($"roll {rollDeg}: up after {t:F1} s, tilt {Tilt(q):F0}°, longest leg {longest:F3} m");
+        Assert.False(q.Fallen, $"still down, tilt {Tilt(q):F0}°");
+        Assert.Equal(1, q.Recoveries);
+        Assert.True(longest < q.Params.MaxReach * 1.05, $"a leg stretched to {longest:F2} m");
+        // and it walks on
+        q.Input.Velocity = new Vec2(1, 0);
+        q.Run(5);
+        Assert.False(q.Fallen);
+        Assert.True(Tilt(q) < 10);
+    }
+
+    [Fact]
+    public void A_shove_that_tips_it_over_does_not_stretch_its_legs()
+    {
+        var q = Make(Flat());
+        q.Run(1);
+        q.Shove(new Vec3(0, 1.2, 0.5), new Vec3(25, 0, 0));
+        double longest = 0;
+        for (int i = 0; i < 3000; i++)
+        {
+            q.Step();
+            longest = Math.Max(longest, LongestLeg(q));
+        }
+        _out.WriteLine($"fallen {q.Fallen} recoveries {q.Recoveries} longest leg {longest:F3}");
+        Assert.True(longest < q.Params.MaxReach * 1.05, $"a leg stretched to {longest:F2} m");
+    }
+
+    [Fact]
+    public void It_climbs_onto_a_box_front_feet_first()
+    {
+        // a long box 12 cm high, 30 cm ahead
+        var t = Flat(t => t.AddBox(new Vec3(0.7, 0, 0.06), new Vec3(0.8, 0.8, 0.12), 0, "crate"));
+        var q = Make(t);
+        q.Run(1);
+        q.Input.Velocity = new Vec2(1, 0);
+        int first = -1;
+        for (int i = 0; i < 2500 && q.Position.X < 0.75; i++)
+        {
+            q.Run(0.01);
+            for (int k = 0; k < 4 && first < 0; k++)
+                if (q.Legs[k].Phase == LegPhase.Stance && q.Legs[k].Foot.Z > 0.1) first = k;
+        }
+        q.Input.Velocity = new Vec2(0, 0);
+        q.Run(3);
+        _out.WriteLine($"x {q.Position.X:F2} z {q.Position.Z:F2} tilt {Tilt(q):F0}° first up {first} feet z " +
+                       string.Join(" ", Array.ConvertAll(q.Legs, l => l.Foot.Z.ToString("F2"))));
+        Assert.False(q.Fallen);
+        Assert.True(first is 0 or 1, "a hind foot went up first");
+        Assert.All(q.Legs, l => Assert.InRange(l.Foot.Z, 0.11, 0.13));
+        Assert.True(Tilt(q) < 8);
+    }
+
+    [Fact]
+    public void It_walks_off_a_box_too()
+    {
+        var t = Flat(t => t.AddBox(new Vec3(0, 0, 0.05), new Vec3(0.7, 0.8, 0.1), 0, "crate"));
+        var q = new Quadruped(new QuadrupedParams(), t, new TerrainFootholds(t), new Vec2(0, 0));
+        q.Run(1);
+        q.Input.Velocity = new Vec2(1, 0);
+        for (int i = 0; i < 2500 && q.Position.X < 0.6; i++) q.Run(0.01);
+        q.Input.Velocity = new Vec2(0, 0);
+        q.Run(3);
+        _out.WriteLine($"x {q.Position.X:F2} tilt {Tilt(q):F0}°");
+        Assert.False(q.Fallen);
+        Assert.True(q.Position.X >= 0.6);
+        Assert.All(q.Legs, l => Assert.InRange(l.Foot.Z, -0.01, 0.01));
+    }
+
+    [Fact]
+    public void It_rears_up_against_a_wall_and_comes_back_down()
+    {
+        var t = Flat(t => t.AddBox(new Vec3(0.45, 0, 0.4), new Vec3(0.1, 1.2, 0.8), 0, "wall"));
+        var q = Make(t);
+        q.Run(1);
+        double nose0 = q.Nose.Z;
+        q.Input.RearUp = true;
+        q.Run(8);
+        _out.WriteLine($"rearing {q.Rearing}: nose {q.Nose.Z - nose0:+0.000} m, tilt {Tilt(q):F0}°, feet z " +
+                       string.Join(" ", Array.ConvertAll(q.Legs, l => l.Foot.Z.ToString("F2"))));
+        Assert.True(q.Rearing);
+        Assert.False(q.Fallen);
+        Assert.True(q.Nose.Z - nose0 > 0.07, "nose did not go up");
+        Assert.True(q.Legs[0].Foot.Z > 0.2 && q.Legs[1].Foot.Z > 0.2, "front feet are not up on the wall");
+        Assert.All(q.Legs, l => Assert.Equal(LegPhase.Stance, l.Phase));
+        q.Input.RearUp = false;
+        q.Run(6);
+        Assert.False(q.Fallen);
+        Assert.All(q.Legs, l => Assert.InRange(l.Foot.Z, -0.01, 0.01));
+        Assert.True(Tilt(q) < 5);
+    }
+
+    [Fact]
+    public void It_rears_up_onto_a_low_box_and_then_climbs_it()
+    {
+        var t = Flat(t => t.AddBox(new Vec3(0.7, 0, 0.075), new Vec3(0.8, 0.8, 0.15), 0, "crate"));
+        var q = Make(t);
+        q.Run(1);
+        double nose0 = q.Nose.Z;
+        q.Input.RearUp = true;
+        q.Run(6);
+        _out.WriteLine($"nose {q.Nose.Z - nose0:+0.000} m, feet z " + string.Join(" ", Array.ConvertAll(q.Legs, l => l.Foot.Z.ToString("F2"))));
+        Assert.False(q.Fallen);
+        Assert.True(q.Legs[0].Foot.Z > 0.14 && q.Legs[1].Foot.Z > 0.14, "front feet are not on the box");
+        Assert.True(q.Legs[2].Foot.Z < 0.01 && q.Legs[3].Foot.Z < 0.01);
+        Assert.True(q.Nose.Z - nose0 > 0.05);
+        // walking on from there it climbs up
+        q.Input.RearUp = false;
+        q.Input.Velocity = new Vec2(1, 0);
+        for (int i = 0; i < 2500 && q.Position.X < 0.75; i++) q.Run(0.01);
+        q.Input.Velocity = new Vec2(0, 0);
+        q.Run(3);
+        Assert.False(q.Fallen);
+        Assert.All(q.Legs, l => Assert.InRange(l.Foot.Z, 0.14, 0.16));
+    }
+
+    [Fact]
+    public void A_trotting_walker_catches_a_sideways_shove()
+    {
+        var q = Make(Flat());
+        q.Run(1);
+        q.Input.Gait = WalkerGait.Trot;
+        q.Input.Velocity = new Vec2(1, 0);
+        q.Run(3);
+        q.Shove(new Vec3(0, 0.35, 0), Vec3.Zero);
+        double maxTilt = 0;
+        for (int i = 0; i < 300; i++)
+        {
+            q.Run(0.01);
+            maxTilt = Math.Max(maxTilt, Tilt(q));
+        }
+        _out.WriteLine($"after the shove: max tilt {maxTilt:F0}°, fallen {q.Fallen}, slips {q.FootSlips}");
+        Assert.False(q.Fallen);
+        Assert.True(maxTilt < 25);
+    }
+}

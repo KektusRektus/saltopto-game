@@ -24,6 +24,7 @@ public partial class WalkerLab : Node3D
     private Terrain _terrain = null!;
     private PropWorld _world = null!;
     private Quadruped _q = null!;
+    private int _toppleN;
     private bool _knowsPit = true, _trot, _sit;
     private MeshInstance3D _body = null!, _zone = null!;
     private readonly MeshInstance3D[] _segments = new MeshInstance3D[8];
@@ -141,6 +142,13 @@ public partial class WalkerLab : Node3D
             case Key.R: BuildWorld(); break;
             case Key.T: _trot = !_trot; break;
             case Key.H: _sit = !_sit; break;
+            case Key.P:
+                // tip it over where it stands, onto a side or its back in turn
+                _toppleN++;
+                double roll = (_toppleN % 3) switch { 1 => 90, 2 => -95, _ => 175 } * Math.PI / 180;
+                _q.Topple(new Vec2(_q.Position.X, _q.Position.Y),
+                    Quat.FromAxisAngle(Vec3.UnitZ, _q.Attitude.Yaw) * Quat.FromAxisAngle(Vec3.UnitX, roll));
+                break;
             case Key.F:
                 _knowsPit = !_knowsPit;
                 _q.Footholds = Footholds();
@@ -157,6 +165,7 @@ public partial class WalkerLab : Node3D
         if (_autoWalk) _q.Input.Velocity = new Vec2(vMax, 0);
         _q.Input.Gait = _trot ? WalkerGait.Trot : WalkerGait.Crawl;
         _q.Input.SitUp = _sit;
+        _q.Input.RearUp = Input.IsKeyPressed(Key.B);
         int ticks = (int)Math.Round(Math.Min(delta, 0.05) / Quadruped.Dt);
         for (int i = 0; i < ticks; i++)
         {
@@ -175,8 +184,8 @@ public partial class WalkerLab : Node3D
         _hud.Text = $"WALKER LAB · I/K fwd  J/L side  U/O turn  T gait: {(_q.Gait == WalkerGait.Trot ? "TROT" : "CRAWL")}  H sit: {(_sit ? "yes" : "no")}  " +
                     $"F pit known: {(_knowsPit ? "yes" : "no")}  R reset\n" +
                     $"t {_q.Time:F1} s  steps {_q.Steps}  slips {_q.FootSlips}  speed {Math.Sqrt(_q.Velocity.X * _q.Velocity.X + _q.Velocity.Y * _q.Velocity.Y) * 100:F0} cm/s  " +
-                    $"nose {_q.Nose.Z * 100:F0} cm" +
-                    (_q.Fallen ? "  FALLEN" : "") + (_q.Trapped ? "  TRAPPED" : "") + (_q.Stalled ? "  STALLED (no foothold)" : "");
+                    $"nose {_q.Nose.Z * 100:F0} cm  get-ups {_q.Recoveries}" +
+                    (_q.Rearing ? "  REARING" : "") + (_q.Fallen ? "  FALLEN" : "") + (_q.Trapped ? "  TRAPPED" : "") + (_q.Stalled ? "  STALLED (no foothold)" : "");
 
         _clock += delta;
         if (_shotPath != null && _clock >= _shotAt)
@@ -195,7 +204,8 @@ public partial class WalkerLab : Node3D
         for (int i = 0; i < 4; i++)
         {
             QuadrupedLeg l = _q.Legs[i];
-            _legMats[i].AlbedoColor = l.Phase == LegPhase.Swing ? new Color(1f, 0.7f, 0.2f)
+            _legMats[i].AlbedoColor = l.Phase == LegPhase.Free ? new Color(0.75f, 0.45f, 1f)
+                : l.Phase == LegPhase.Swing ? new Color(1f, 0.7f, 0.2f)
                 : l.Slipping || l.OutOfReach ? new Color(1f, 0.25f, 0.2f)
                 : l.OnProp ? new Color(0.4f, 1f, 0.5f) : new Color(0.9f, 0.92f, 0.95f);
             Vector3 hip = SimConvert.ToGodot(_q.Position + r * l.Hip), knee = SimConvert.ToGodot(_q.Knee(i)), foot = SimConvert.ToGodot(l.Foot);
@@ -271,6 +281,9 @@ public partial class WalkerLab : Node3D
         t.AddCylinder(new Vec3(2.4, 1.3, 0.44), Vec3.UnitZ, 0.29, 0.88, SimMaterials.RustySteel, "barrel");
         t.AddCylinder(new Vec3(3.0, 1.4, 0.29), new Vec3(1, 0.2, 0), 0.29, 0.88, SimMaterials.PaintedSteel, "barrel");
         t.AddBox(new Vec3(1.7, -1.4, 0.22), new Vec3(0.44, 0.44, 0.44), SimMaterials.Wood, "crate", 0.5);
+        // behind the start: a low platform to climb (12 cm) and a wall to rear up against
+        t.AddBox(new Vec3(-3.4, 0.45, 0.06), new Vec3(0.7, 0.7, 0.12), SimMaterials.Concrete, "platform");
+        t.AddBox(new Vec3(-4.0, -0.45, 0.4), new Vec3(0.1, 0.9, 0.8), SimMaterials.Concrete, "wall");
         t.BuildGrid();
         return t;
     }

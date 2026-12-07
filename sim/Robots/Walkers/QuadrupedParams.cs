@@ -13,12 +13,31 @@ public sealed record QuadrupedParams
     public double BodyMass { get; init; } = 1.5;
     /// <summary>Body box (length, width, height) [m]: inertia and the shell that hits the ground in a fall.</summary>
     public Vec3 BodySize { get; init; } = new(0.30, 0.16, 0.08);
+    /// <summary>A ridge along the top of the body (a handle over the sensor bay) this high above the top face [m]: on
+    /// its back the walker never lies flat, it rests tipped onto one side, from where it can roll itself over.</summary>
+    public double ShellRidge { get; init; } = 0.03;
     /// <summary>Hip of the front-left leg in the body frame [m]; the others are mirrored (FL, FR, HL, HR).</summary>
     public Vec3 Hip { get; init; } = new(0.12, 0.08, -0.03);
     /// <summary>Length of each of the two leg segments [m].</summary>
     public double Segment { get; init; } = 0.13;
+    /// <summary>Hip to foot with the knee at its straightest (152°) and most bent (30°) [m].</summary>
     public double MaxReach => 2 * Segment * 0.97;
-    public double MinReach => 0.06;
+    public double MinReach => 0.067;
+    /// <summary>Joint limits [rad]: abduction (the leg swung out sideways, + outward; far out so it can lever the
+    /// body over from its back), hip swing fore and aft (0 = straight down).</summary>
+    public double AbductionMin { get; init; } = -20 * System.Math.PI / 180;
+    public double AbductionMax { get; init; } = 180 * System.Math.PI / 180;
+    public double HipSwingMax { get; init; } = 135 * System.Math.PI / 180;
+    /// <summary>A leg not standing (free) drives its foot toward where it is told; pressed into something it pushes
+    /// like this spring [N/m] (up to <see cref="Strength"/>). How fast a free foot moves [m/s].</summary>
+    public double FreeStiff { get; init; } = 3000;
+    public double FreeSpeed { get; init; } = 1.5;
+    /// <summary>Steepest the body tilts nose up or down to follow its feet (climbing) [rad], and when rearing up
+    /// against an obstacle.</summary>
+    public double MaxPitch { get; init; } = 35 * System.Math.PI / 180;
+    public double RearPitch { get; init; } = 55 * System.Math.PI / 180;
+    /// <summary>Trot: gain of the foot placement on the velocity error (Raibert) [s].</summary>
+    public double TrotPlacement { get; init; } = 0.08;
     /// <summary>Standing height of the hips above the feet [m].</summary>
     public double StandHeight { get; init; } = 0.18;
 
@@ -63,5 +82,5 @@ public sealed record QuadrupedParams
     /// <summary>Trot: all four down while the weight passes from one pair to the other [s].</summary>
     public double TrotDouble { get; init; } = 0.04;
     /// <summary>Trot: fastest walk [m/s].</summary>
-    public double TrotMaxSpeed { get; init; } = 0.25;
+    public double TrotMaxSpeed { get; init; } = 0.4;
 }
