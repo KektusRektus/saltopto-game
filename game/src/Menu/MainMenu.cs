@@ -58,6 +58,7 @@ public partial class MainMenu : Control
         rows.AddThemeConstantOverride("separation", 10);
         play.Content.AddChild(rows);
 
+        Choice(rows, "Unit", UnitKind.All, u => u.Name, () => _setup.Unit, u => _setup = _setup with { Unit = u });
         Choice(rows, "Difficulty", Difficulty.All, d => d.Name, () => _setup.Difficulty, d => _setup = _setup with { Difficulty = d });
         Choice(rows, "Debris", DebrisLevel.All, d => d.Name, () => _setup.Debris, d => _setup = _setup with { Debris = d });
         Choice(rows, "Rebar pits", PitLevel.All, p => p.Name, () => _setup.Pits, p => _setup = _setup with { Pits = p });

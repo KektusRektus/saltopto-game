@@ -40,6 +40,7 @@ public partial class Main : Node
         {
             if (a is "--play" or "--intro" or "--menu") { start = a[2..]; explicitStart = true; }
             else if (a.StartsWith("--shot=")) _shotPath = a["--shot=".Length..];
+            else if (a == "--walker") _setup = _setup with { Unit = UnitKind.Quadruped }; // straight in with the walker
             else if (a.StartsWith("--shot-at=")) _shotAt = double.Parse(a["--shot-at=".Length..], System.Globalization.CultureInfo.InvariantCulture);
         }
         if (_shotPath != null && !explicitStart) start = "play";

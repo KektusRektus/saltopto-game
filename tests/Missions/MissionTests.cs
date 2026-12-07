@@ -51,6 +51,23 @@ public class MissionTests
     }
 
     [Fact]
+    public void A_unit_without_a_laser_maps_the_cabinet_with_the_dtof()
+    {
+        BunkerLevel level = BunkerGenerator.Generate(7);
+        var world = new World(level.Terrain);
+        var w = world.AddWalker(new Saltopto.Sim.Robots.Walkers.WalkerParams(), new Rng(4242), level.Spawn);
+        var m = new Mission(level, new Rng(77), laser: false);
+        Aabb c = m.Cabinet;
+        Vec3? lowest = null;
+        m.Update(1, w, world.Things, new MissionEvidence(Mission.AreaGoal, (_, _) => 10_000, (lo, _) => { lowest = lo; return 20; }));
+        Assert.Contains("dToF", m.Objectives[0].Text);
+        Assert.Equal(0.5, m.Objectives[0].Progress, 6);
+        Assert.True(lowest!.Value.Z > c.Z0 + 0.05, "the floor around the cabinet does not count");
+        m.Update(2, w, world.Things, new MissionEvidence(Mission.AreaGoal, (_, _) => 0, (_, _) => Mission.MapCellGoal));
+        Assert.Equal(MissionResult.Complete, m.Result);
+    }
+
+    [Fact]
     public void A_flat_battery_fails_the_mission()
     {
         BunkerLevel level = BunkerGenerator.Generate(7);

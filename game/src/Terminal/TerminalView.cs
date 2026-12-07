@@ -39,6 +39,7 @@ public partial class TerminalView : Control
     private ColorRect _cursor = null!;
     private readonly Dictionary<string, StatusDot> _dots = new();
     private readonly Dictionary<string, (Label Value, DashBar? Bar)> _rows = new();
+    private readonly Dictionary<string, Label> _rowNames = new();
     private double _camFlash;
     private double _telemetryDue;
     private bool _openDebug;
@@ -161,7 +162,7 @@ public partial class TerminalView : Control
         cursorBox.AddChild(_cursor);
         title.AddChild(cursorBox);
         mark.AddChild(title);
-        mark.AddChild(TerminalStyle.Text("FIELD TERMINAL · UNIT H-01 · HOPPER", TerminalStyle.Type.Micro, TerminalStyle.Muted));
+        mark.AddChild(TerminalStyle.Text(Setup.Unit.Walker ? "FIELD TERMINAL · UNIT Q-01 · WALKER" : "FIELD TERMINAL · UNIT H-01 · HOPPER", TerminalStyle.Type.Micro, TerminalStyle.Muted));
         row.AddChild(mark);
         row.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
 
@@ -244,6 +245,7 @@ public partial class TerminalView : Control
             l.CustomMinimumSize = new Vector2(44, 0);
             l.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             grid.AddChild(l);
+            _rowNames[key] = l;
             var cell = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
             cell.AddThemeConstantOverride("separation", 10);
             DashBar? b = null;
@@ -270,11 +272,10 @@ public partial class TerminalView : Control
         _status = TerminalStyle.Text("", TerminalStyle.Type.Body, TerminalStyle.Ink);
         _status.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         row.AddChild(_status);
-        foreach (var (key, what) in new[]
-                 {
-                     ("WASD", "hop"), ("SPACE", "in place"), ("Q/E", "turn"), ("RMB", "go there"), ("C", "scan spin"), ("X", "relay"), ("L", "strobe"), ("Z", "laser"), ("T", "reset"),
-                     ("F1", "truth"), ("F2", "map view"), ("F3", "scanlines"), ("F12", "debug"),
-                 })
+        var unitKeys = Setup.Unit.Walker
+            ? new[] { ("WASD", "walk"), ("Q/E", "turn"), ("SHIFT", "slow"), ("G", "gait"), ("H", "sit up"), ("SPACE", "rear up"), ("C", "scan spin"), ("X", "relay"), ("L", "strobe"), ("T", "reset") }
+            : new[] { ("WASD", "hop"), ("SPACE", "in place"), ("Q/E", "turn"), ("RMB", "go there"), ("C", "scan spin"), ("X", "relay"), ("L", "strobe"), ("Z", "laser"), ("T", "reset") };
+        foreach (var (key, what) in System.Linq.Enumerable.Concat(unitKeys, new[] { ("F1", "truth"), ("F2", "map view"), ("F3", "scanlines"), ("F12", "debug") }))
         {
             row.AddChild(TerminalStyle.Kbd(key));
             row.AddChild(TerminalStyle.Text(what.ToUpperInvariant() + " ", TerminalStyle.Type.Micro, TerminalStyle.Muted));
@@ -368,7 +369,7 @@ public partial class TerminalView : Control
     /// <summary>Present-tense reports of what just happened (ship's log voice).</summary>
     private void UpdateReports(HopperDebugView h)
     {
-        Hopper r = h.Robot;
+        IRobot r = h.Unit;
         if (!ReferenceEquals(r, _robotSeen))
         {
             _robotSeen = r;
@@ -385,13 +386,13 @@ public partial class TerminalView : Control
         bool linked = h.World.Time - h.Link.LastAckTime < 0.5;
         if (linked != _wasLinked) Report(linked ? "Link restored" : "Link lost: frames are queued on the unit");
         _wasLinked = linked;
-        if (r.Fallen && !_wasFallen) Report("Unit fell: press T to reset it at the start");
+        if (r.Fallen && !_wasFallen) Report(h.Walker is not null ? "Unit fell: it tries to get up (T resets it at the start)" : "Unit fell: press T to reset it at the start");
         _wasFallen = r.Fallen;
-        if (r.Trapped && !_wasTrapped) Report("Unit caught: the leg is snagged in rebar down a hole");
+        if (r.Trapped && !_wasTrapped) Report(h.Walker is not null ? "Unit caught: down a hole among the rebar" : "Unit caught: the leg is snagged in rebar down a hole");
         _wasTrapped = r.Trapped;
         if (h.Station.SpinWanted && !_spinAsked) Report("Known place ahead: a scan spin (C) here re-anchors the unit");
         _spinAsked = h.Station.SpinWanted;
-        var rs = r.Recovery?.State;
+        var rs = h.Robot?.Recovery?.State;
         if (rs != _recoverySeen && _recoverySeen is not null)
             Report(rs switch
             {
@@ -408,7 +409,7 @@ public partial class TerminalView : Control
 
     private void UpdateReadouts(HopperDebugView h)
     {
-        Hopper r = h.Robot;
+        IRobot r = h.Unit;
         RadioLink l = h.Link;
         BaseStation b = h.Station;
         Matcher m = b.Matcher;
@@ -430,15 +431,28 @@ public partial class TerminalView : Control
         Set("BATT", $"{soc * 100:F1} %  {r.Battery.Voltage:F2} V  {r.Power.Total:F2} W", soc < 0.15, soc);
         Set("LINK", (linked ? $"{l.Rssi:F0} dBm  loss {l.PacketErrorRate * 100:F0} %" : "no ack") + (l.Via > 0 ? $"  via R{l.Via}" : "") + $"  relays {l.RelaysLeft}", !linked, (l.Rssi + 100) / 60);
         Set("AIR", $"queue {l.Queued}  {l.Throughput:F0} kbit/s  lat {l.Latency * 1000:F0} ms", l.Queued > 200);
-        Set("UNIT", r.Trapped ? "caught in rebar" : r.Fallen ? "fallen" : $"{r.Phase.ToString().ToLowerInvariant()}  hops {r.Hops}  apex {r.LastApex * 100:F0} cm", r.Fallen || r.Trapped);
-        string togo = r.Assist.Target is { } t && b.LastFrame is PlacedFrame f
-            ? $"  {System.Math.Sqrt((t.X - f.Position.X) * (t.X - f.Position.X) + (t.Y - f.Position.Y) * (t.Y - f.Position.Y)):F2} m to go" : "";
-        Set("GOTO", r.Assist.State.ToString().ToLowerInvariant() + togo, false);
+        if (h.Walker is { } wk)
+        {
+            var q = wk.Body;
+            Set("UNIT", r.Trapped ? "caught in rebar" : r.Fallen ? "fallen: getting up" : q.Stalled ? "no foothold ahead"
+                : $"{q.Gait.ToString().ToLowerInvariant()}  mix {q.GaitMix:F2}  steps {q.Steps}", r.Fallen || r.Trapped || q.Stalled);
+            _rowNames["GOTO"].Text = "NAV";
+            Set("LASR", "none fitted", false);
+            Set("GOTO", $"kalman ±{wk.Estimator.PositionSigma * 100:F0} cm ±{Mathf.RadToDeg(wk.Estimator.YawSigma):F1}°", false);
+        }
+        else if (h.Robot is { } hp)
+        {
+            _rowNames["GOTO"].Text = "GOTO";
+            Set("UNIT", r.Trapped ? "caught in rebar" : r.Fallen ? "fallen" : $"{hp.Phase.ToString().ToLowerInvariant()}  hops {hp.Hops}  apex {hp.LastApex * 100:F0} cm", r.Fallen || r.Trapped);
+            string togo = hp.Assist.Target is { } t && b.LastFrame is PlacedFrame f
+                ? $"  {System.Math.Sqrt((t.X - f.Position.X) * (t.X - f.Position.X) + (t.Y - f.Position.Y) * (t.Y - f.Position.Y)):F2} m to go" : "";
+            Set("GOTO", hp.Assist.State.ToString().ToLowerInvariant() + togo, false);
+        }
         Set("MAP", b.SpinWanted ? "KNOWN PLACE: SCAN SPIN (C) TO RE-ANCHOR" : $"{b.Map.Count} cells  matched {m.Accepted}/{m.Runs}  anchors {b.AnchorScans}", b.SpinWanted);
         Set("CORR", $"{corr.Translation.X * 100:F0} {corr.Translation.Y * 100:F0} cm  {Mathf.RadToDeg(corr.Theta):F1}°  applied {r.CorrectionsApplied}", false);
         int z = r.Tof?.Last?.Zones ?? 8;
         Set("DTOF", $"{b.FramesReceived} frames  {r.Tof?.Last?.ValidCount ?? 0}/{z * z} zones", false);
-        if (r.Laser is { } lz)
+        if (h.Robot?.Laser is { } lz)
             Set("LASR", (lz.Busy ? $"{lz.State.ToString().ToLowerInvariant()} {lz.Progress * 100:F0} %" : "idle") + $"  {b.LaserFramesReceived} lines  {b.Laser.Count} pts", false);
         double charge = r.StrobeReadyAt - now;
         Set("STRB", (charge > 0 ? $"charging {charge:F0} s" : "ready") + $"  flashes {r.StrobeFlashes}", false);

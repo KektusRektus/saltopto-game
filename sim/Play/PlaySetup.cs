@@ -31,6 +31,14 @@ public sealed record PitLevel(string Name, int Count)
     public static readonly PitLevel[] All = { None, Few, Many };
 }
 
+/// <summary>Which unit goes in: the hopper (fast, loud, a laser) or the walker (slow, quiet, stable, 8 relays).</summary>
+public sealed record UnitKind(string Name, bool Walker)
+{
+    public static readonly UnitKind Hopper = new("Hopper", false);
+    public static readonly UnitKind Quadruped = new("Walker", true);
+    public static readonly UnitKind[] All = { Hopper, Quadruped };
+}
+
 /// <summary>Rooms per side of the bunker grid.</summary>
 public sealed record BunkerSize(string Name, int Rooms)
 {
@@ -46,6 +54,8 @@ public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debr
 {
     /// <summary>Rebar pits (an init property so older call sites keep working).</summary>
     public PitLevel Pits { get; init; } = PitLevel.Few;
+    /// <summary>The unit sent in.</summary>
+    public UnitKind Unit { get; init; } = UnitKind.Hopper;
 
     public static PlaySetup Default(int seed = 1) => new(seed, Difficulty.Normal, DebrisLevel.Normal, BunkerSize.Medium);
 

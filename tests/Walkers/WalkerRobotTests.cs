@@ -1,4 +1,5 @@
 using System;
+using Saltopto.Base;
 using Saltopto.Base.Mapping;
 using Saltopto.Sim;
 using Saltopto.Sim.Levels;
@@ -126,6 +127,29 @@ public class WalkerRobotTests
         Assert.True(world.FireStrobe(w));
         Assert.False(world.FireStrobe(w)); // recharging
         Assert.Equal(1, w.StrobeFlashes);
+    }
+
+    [Fact]
+    public void The_base_station_maps_a_box_in_front_of_it_from_its_packets()
+    {
+        var terrain = new Terrain(12, 0.05);
+        terrain.AddBox(new Vec3(1.2, 0, 0.35), new Vec3(0.5, 0.35, 0.7), Materials.PaintedSteel, "cabinet", 0.3);
+        terrain.BuildGrid();
+        var world = new World(terrain);
+        WalkerRobot w = world.AddWalker(new WalkerParams(), new Rng(21), new Vec2(-0.5, 0), 0, tofRng: new Rng(22), cameraRng: new Rng(23));
+        RadioLink link = world.FitRadio(w, new LinkParams { MaxRelays = 8 }, new Rng(24), new Vec2(-1, 0));
+        var station = new BaseStation(new BaseStationParams(), new MapBounds(terrain.Origin, terrain.Size));
+        link.Delivered = station.Receive;
+        link.CorrectionSource = () => station.Correction;
+        world.Run(1);
+        w.Input.Velocity = new Vec2(0.1, 0);
+        world.Run(6);
+        int cells = station.Map.CountIn(new Vec3(0.85, -0.35, 0.06), new Vec3(1.55, 0.35, 0.8));
+        double off = station.LastFrame is PlacedFrame f ? (f.Position - w.Position).Length : 9;
+        _out.WriteLine($"cabinet cells {cells} of {station.Map.Count}; base's pose off by {off * 100:F1} cm; walked to x = {w.Position.X:F2}");
+        Assert.True(cells >= 20, $"only {cells} cells on the box");
+        Assert.True(cells < station.Map.Count);
+        Assert.True(off < 0.1);
     }
 
     [Fact]

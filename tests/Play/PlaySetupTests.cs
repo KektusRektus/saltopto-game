@@ -22,6 +22,28 @@ public class PlaySetupTests
         Assert.Equal(a.Spawn, b.Spawn);
     }
 
+    [Fact]
+    public void The_unit_is_the_hopper_by_default_and_does_not_change_the_bunker()
+    {
+        PlaySetup d = PlaySetup.Default(5), w = d with { Unit = UnitKind.Quadruped };
+        Assert.Same(UnitKind.Hopper, d.Unit);
+        Assert.True(w.Unit.Walker);
+        Assert.Equal(d.Bunker, w.Bunker);
+    }
+
+    [Fact]
+    public void The_walker_stands_at_the_bunker_spawn_and_walks_off()
+    {
+        BunkerLevel level = BunkerGenerator.Generate(7, PlaySetup.Default(7).Bunker);
+        var world = new World(level.Terrain);
+        var w = world.AddWalker(new Saltopto.Sim.Robots.Walkers.WalkerParams(), new Rng(1), level.Spawn);
+        world.Run(1);
+        w.Input.Velocity = new Vec2(0.1, 0);
+        world.Run(4);
+        Assert.False(w.Fallen);
+        Assert.True(MathUtil.Hypot(w.Position.X - level.Spawn.X, w.Position.Y - level.Spawn.Y) > 0.1);
+    }
+
     [Theory]
     [InlineData(4, 20.0)]
     [InlineData(7, 32.0)]

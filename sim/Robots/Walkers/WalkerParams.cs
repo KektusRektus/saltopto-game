@@ -46,6 +46,4 @@ public sealed record WalkerParams
     public double SlamPositionSigma { get; init; } = 0.03;
     public double SlamYawSigma { get; init; } = 1.0 * MathUtil.Deg;
 
-    /// <summary>The dToF and camera mount the sensors use (the hopper's camera shares the dToF's mount).</summary>
-    internal HopperParams SensorParams => Electronics with { Tof = Tof, Camera = Camera };
 }

@@ -132,6 +132,19 @@ public sealed class Mapper
     // ---- cell evidence (read-only views) ----
     /// <summary>Floor area the map covers [m²]: <paramref name="cell"/>-sized squares holding an occupied cell within
     /// 10 cm of the floor. Not in the reference (mission objective).</summary>
+    /// <summary>Occupied cells whose mean hit position lies inside the box (min, max corners).</summary>
+    public int CountIn(Vec3 min, Vec3 max)
+    {
+        int n = 0;
+        for (int s = 0; s < Count; s++)
+        {
+            if (!Occupied(s)) continue;
+            Vec3 p = Position(s);
+            if (p.X >= min.X && p.X <= max.X && p.Y >= min.Y && p.Y <= max.Y && p.Z >= min.Z && p.Z <= max.Z) n++;
+        }
+        return n;
+    }
+
     public double FloorArea(double cell = 0.25)
     {
         if (FloorZ is not double fz) return 0;

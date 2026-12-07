@@ -17,6 +17,7 @@ Each milestone ends with: tests green, a short demo Patrik can run, a commit tag
 ## Core (after VS1, in progress)
 - [x] Main menu: Play with difficulty (Things count, speed, cooldown), debris and bunker size, site seed
 - [x] Intro cutscene (placeholder art, AnimationPlayer, sound cues) → terminal; Esc back to the menu
+- [x] Second unit: the walker (quadruped) from the menu, with dToF, camera, 8 relays, strobe and one Kalman filter (IMU, leg odometry, SLAM); maps the cabinet with its dToF
 - [ ] Editor (announced in the menu)
 - [ ] Sounds for the cues (docs/ASSETS.md), models for the placeholders (docs/TWEAKING.md)
 

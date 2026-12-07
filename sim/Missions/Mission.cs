@@ -16,16 +16,20 @@ public sealed record Objective(string Text, bool Done, double Progress, string N
 /// in the simulation and the base station never sees the truth).</summary>
 /// <param name="MappedFloorArea">Floor area the base station's map covers [m²].</param>
 /// <param name="LaserPointsIn">Laser cells inside a box (min, max corners) of the base station's map.</param>
-public sealed record MissionEvidence(double MappedFloorArea, Func<Vec3, Vec3, int> LaserPointsIn);
+/// <param name="MapCellsIn">dToF map cells inside a box (a walker has no laser: it maps the cabinet with its dToF).</param>
+public sealed record MissionEvidence(double MappedFloorArea, Func<Vec3, Vec3, int> LaserPointsIn, Func<Vec3, Vec3, int>? MapCellsIn = null);
 
 /// <summary>
-/// The VS1 mission: find the cabinet somewhere deep in the bunker and sweep it with the laser, and map enough floor.
+/// The VS1 mission: find the cabinet somewhere deep in the bunker and sweep it with the laser (a unit without a laser:
+/// map it with the dToF), and map enough floor.
 /// Fails when the battery is flat or the Thing has hit the unit <see cref="MaxContacts"/> times. Not in the reference.
 /// </summary>
 public sealed class Mission
 {
     public const double AreaGoal = 40;
     public const int LaserGoal = 600;
+    /// <summary>dToF map cells (5 cm) on the cabinet a unit without a laser must bring back.</summary>
+    public const int MapCellGoal = 40;
     public const int MaxContacts = 3;
     /// <summary>How far laser points may sit outside the cabinet and still count [m] (the map drifts a little).</summary>
     public const double LaserMargin = 0.12;
@@ -35,8 +39,10 @@ public sealed class Mission
     private readonly Terrain _terrain;
 
     /// <param name="rng">Placement only (a robot reset keeps the same cabinet: reuses its prim).</param>
-    public Mission(BunkerLevel level, Rng rng)
+    /// <param name="laser">The unit carries a laser (false: the cabinet is mapped with the dToF instead).</param>
+    public Mission(BunkerLevel level, Rng rng, bool laser = true)
     {
+        Laser = laser;
         _terrain = level.Terrain;
         var far = new List<Room>();
         foreach (Room rm in level.Rooms)
@@ -57,6 +63,8 @@ public sealed class Mission
         Hint = $"{MathUtil.JsRound(d.Length / 2) * 2:F0} m {Compass(Math.Atan2(d.Y, d.X))} of the entry";
     }
 
+    /// <summary>The cabinet is swept with the laser (false: mapped with the dToF).</summary>
+    public bool Laser { get; }
     /// <summary>The cabinet's box (truth).</summary>
     public Aabb Cabinet { get; }
     /// <summary>What the briefing says: rough distance and direction from the entry.</summary>
@@ -98,12 +106,18 @@ public sealed class Mission
     {
         if (Result != MissionResult.Running) return;
         Aabb b = Cabinet;
-        int pts = seen.LaserPointsIn(new Vec3(b.X0 - LaserMargin, b.Y0 - LaserMargin, b.Z0 - LaserMargin),
-            new Vec3(b.X1 + LaserMargin, b.Y1 + LaserMargin, b.Z1 + LaserMargin));
-        bool scanned = pts >= LaserGoal, mapped = seen.MappedFloorArea >= AreaGoal;
+        var max = new Vec3(b.X1 + LaserMargin, b.Y1 + LaserMargin, b.Z1 + LaserMargin);
+        // laser points may sit a little below the cabinet's foot; dToF cells there would be the floor
+        int pts = Laser
+            ? seen.LaserPointsIn(new Vec3(b.X0 - LaserMargin, b.Y0 - LaserMargin, b.Z0 - LaserMargin), max)
+            : seen.MapCellsIn?.Invoke(new Vec3(b.X0 - LaserMargin, b.Y0 - LaserMargin, b.Z0 + 0.06), max) ?? 0;
+        int goal = Laser ? LaserGoal : MapCellGoal;
+        bool scanned = pts >= goal, mapped = seen.MappedFloorArea >= AreaGoal;
         Objectives = new[]
         {
-            new Objective($"Find the cabinet ({Hint}) and sweep it with the laser", scanned, Math.Min(1, (double)pts / LaserGoal), $"{pts}/{LaserGoal} pts"),
+            Laser
+                ? new Objective($"Find the cabinet ({Hint}) and sweep it with the laser", scanned, Math.Min(1, (double)pts / goal), $"{pts}/{goal} pts")
+                : new Objective($"Find the cabinet ({Hint}) and map it with the dToF", scanned, Math.Min(1, (double)pts / goal), $"{pts}/{goal} cells"),
             new Objective($"Map {AreaGoal:F0} m² of floor", mapped, Math.Min(1, seen.MappedFloorArea / AreaGoal), $"{seen.MappedFloorArea:F0}/{AreaGoal:F0} m²"),
         };
         int contacts = 0;

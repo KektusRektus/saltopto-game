@@ -154,7 +154,7 @@ public partial class DebugPanel : PanelContainer
     public void Apply(HopperDebugView h)
     {
         h.Link.Ideal = IdealRadio;
-        h.Robot.Battery.Infinite = InfiniteBattery;
+        h.Unit.Battery.Infinite = InfiniteBattery;
         if (!Visible) return;
 
         _truth.Shown = _level.TruthShown ? RibbonKey.State.On : RibbonKey.State.Off;
@@ -166,7 +166,7 @@ public partial class DebugPanel : PanelContainer
         foreach (var (s, k) in _speeds) k.Shown = !h.Paused && h.TimeScale == s ? RibbonKey.State.On : RibbonKey.State.Off;
         _seed.Text = $" seed {_level.Seed}";
 
-        Hopper r = h.Robot;
+        IRobot r = h.Unit;
         _truePos.Text = $"unit  {r.Position.X:F2} {r.Position.Y:F2} {r.Position.Z:F2} m";
         if (h.Station.LastFrame is { } f)
         {

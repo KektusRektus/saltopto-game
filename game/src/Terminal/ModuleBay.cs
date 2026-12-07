@@ -178,6 +178,9 @@ public partial class ModuleBay : PanelContainer
         _session = session;
         if (session.LaserView.Budget != _laserBudget) session.LaserView.Budget = _laserBudget;
         if (session.MapView is { } mv) mv.PointBudget = _laserBudget;
+        // the settings are the hopper's (the walker has none to change yet)
+        Visible = session.Robot is not null;
+        if (session.Robot is null) { _robot = null; return; }
         if (ReferenceEquals(session.Robot, _robot)) return;
         bool first = _robot is null;
         _robot = session.Robot;

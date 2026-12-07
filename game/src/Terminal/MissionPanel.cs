@@ -100,7 +100,7 @@ public partial class ReviewPanel : PanelContainer
         _title.Text = ok ? "▌ MISSION COMPLETE" : "▌ MISSION FAILED";
         _title.AddThemeColorOverride("font_color", ok ? TerminalStyle.Acc : TerminalStyle.Bad);
         AddThemeStyleboxOverride("panel", TerminalStyle.Box(TerminalStyle.Panel with { A = 0.97f }, ok ? TerminalStyle.Acc : TerminalStyle.Bad, 1, 18, 14));
-        var r = h.Robot;
+        var r = h.Unit;
         var s = h.Station;
         int contacts = System.Linq.Enumerable.Sum(h.Things, t => t.Attacks), sightings = System.Linq.Enumerable.Sum(h.Things, t => t.SeenCount);
         var lines = new List<string>();
@@ -108,7 +108,7 @@ public partial class ReviewPanel : PanelContainer
         foreach (Objective o in m.Objectives) lines.Add($"{(o.Done ? "[x]" : "[ ]")} {o.Text}  ({o.Note})");
         lines.Add("");
         lines.Add($"Time            T+{m.EndTime:F0} s");
-        lines.Add($"Hops            {r.Hops}");
+        lines.Add(h.Walker is { } wk ? $"Steps           {wk.Body.Steps}" : $"Hops            {h.Robot?.Hops ?? 0}");
         lines.Add($"Battery used    {r.Battery.UsedMah:F0} mAh ({(1 - r.Battery.Soc) * 100:F0} %)");
         lines.Add($"Map             {s.Map.Count} cells, {s.Map.FloorArea():F0} m² of floor");
         lines.Add($"Laser           {s.LaserFramesReceived} lines, {s.Laser.Count} points");

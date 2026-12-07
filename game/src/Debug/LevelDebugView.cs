@@ -122,7 +122,7 @@ public partial class LevelDebugView : Node3D
         }
         AddMarker(level.Terrain, level.Spawn, new Color(0.2f, 1f, 0.3f), "spawn");
         AddMarker(level.Terrain, level.Base, new Color(1f, 0.25f, 0.2f), "way in");
-        _hopper = new HopperDebugView(level, _camera, Setup.Difficulty) { HudVisible = !OperatorView };
+        _hopper = new HopperDebugView(level, _camera, Setup.Difficulty, Setup.Unit.Walker) { HudVisible = !OperatorView };
         _levelRoot.AddChild(_hopper);
         ApplyTruthVisibility();
         ApplyCameraMode();
@@ -183,8 +183,11 @@ public partial class LevelDebugView : Node3D
                      "    F: camera " + (_follow ? "follows robot" : "free") + "    H: hide help\n" +
                      "Left drag: orbit    Wheel: zoom" + (_follow ? "" : "    WASD: move    Q/E: down/up") + "\n" +
                      (_follow
-                         ? "Robot: WASD/arrows hop (relative to camera)   Space: hop in place   Q/E: turn   Shift: gentle   T: reset   P: pause   M: slow motion\n" +
-                           "Right click on the floor: hop there (any movement key takes over)   V: dToF points (placed with the robot's own estimate)\n" +
+                         ? (Setup.Unit.Walker
+                               ? "Walker: W/S forward/back   A/D sideways   Q/E: turn   Shift: slow   G: gait (auto/crawl/trot)   H: sit up   Space held: rear up   T: reset\n" +
+                                 "P: pause   M: slow motion   V: dToF points (placed with the robot's own Kalman estimate)\n"
+                               : "Robot: WASD/arrows hop (relative to camera)   Space: hop in place   Q/E: turn   Shift: gentle   T: reset   P: pause   M: slow motion\n" +
+                                 "Right click on the floor: hop there (any movement key takes over)   V: dToF points (placed with the robot's own estimate)\n") +
                            "B: base station map (points / surface / both / off): built only from radio packets, drift corrected by scan matching"
                          : "Robot keys work only while the camera follows it (F)");
     }
