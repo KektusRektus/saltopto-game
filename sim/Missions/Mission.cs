@@ -94,7 +94,7 @@ public sealed class Mission
     }
 
     /// <summary>Checks the objectives and the failure states (call a few times a second).</summary>
-    public void Update(double time, Hopper unit, IReadOnlyList<Thing> things, MissionEvidence seen)
+    public void Update(double time, IRobot unit, IReadOnlyList<Thing> things, MissionEvidence seen)
     {
         if (Result != MissionResult.Running) return;
         Aabb b = Cabinet;

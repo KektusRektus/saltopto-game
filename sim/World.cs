@@ -2,6 +2,7 @@ using Saltopto.Sim.Numerics;
 using System.Collections.Generic;
 using Saltopto.Sim.Levels;
 using Saltopto.Sim.Robots;
+using Saltopto.Sim.Robots.Walkers;
 using Saltopto.Sim.Protocol;
 using Saltopto.Sim.Radio;
 using Saltopto.Sim.Sensors;
@@ -24,6 +25,10 @@ public sealed class World
     public const double FirmwareDt = 1e-3;
 
     private readonly List<Hopper> _robots = new();
+    private readonly List<WalkerRobot> _walkers = new();
+    // every unit in the order it was added; the creatures hunt the first and count the noises they heard
+    private readonly List<IRobot> _units = new();
+    private readonly List<int> _heard = new();
 
     public World(ITerrain terrain) => Terrain = terrain;
 
@@ -32,6 +37,9 @@ public sealed class World
     public double Time { get; private set; }
     public long Steps { get; private set; }
     public IReadOnlyList<Hopper> Robots => _robots;
+    public IReadOnlyList<WalkerRobot> Walkers => _walkers;
+    /// <summary>Every unit, hoppers and walkers, in the order they were added.</summary>
+    public IReadOnlyList<IRobot> Units => _units;
 
     /// <summary>Called with every new dToF frame (the link will take them from here).</summary>
     public System.Action<Hopper, TofFrame>? TofFrameReady { get; set; }
@@ -50,7 +58,36 @@ public sealed class World
         if (cameraRng != null) h.Camera = new CameraSensor(p.Camera, p.Tof, Terrain, cameraRng) { CreatureSeen = ThingSeen };
         if (laserRng != null) h.Laser = new LaserLine(p.Laser, Terrain, laserRng);
         _robots.Add(h);
+        AddUnit(h);
         return h;
+    }
+
+    /// <summary>A walker standing at <paramref name="spawn"/>. It runs at the firmware rate (1 kHz).</summary>
+    /// <param name="rng">The walker's own random stream (IMU, joint encoders).</param>
+    /// <param name="tofRng">The dToF sensor's own random stream; null = no sensor fitted.</param>
+    /// <param name="cameraRng">The camera's own random stream; null = no camera fitted.</param>
+    public WalkerRobot AddWalker(WalkerParams p, Rng rng, Numerics.Vec2 spawn, double yaw = System.Math.PI / 2, Rng? tofRng = null,
+        Rng? cameraRng = null)
+    {
+        var w = new WalkerRobot(p, Terrain, rng, spawn, yaw);
+        if (tofRng != null) w.Tof = new TofSensor(p.Tof, Terrain, tofRng) { CreatureHit = ThingSeen };
+        if (cameraRng != null) w.Camera = new CameraSensor(p.Camera, p.Tof, Terrain, cameraRng) { CreatureSeen = ThingSeen };
+        _walkers.Add(w);
+        AddUnit(w);
+        return w;
+    }
+
+    private void AddUnit(IRobot r)
+    {
+        _units.Add(r);
+        _heard.Add(r.Noises);
+    }
+
+    /// <summary>Fits a radio to walker <paramref name="w"/> (see the hopper's overload).</summary>
+    public RadioLink FitRadio(WalkerRobot w, LinkParams p, Rng rng, Numerics.Vec2 basePosition)
+    {
+        w.Radio = new RadioLink(p, Terrain, rng, basePosition);
+        return w.Radio;
     }
 
     /// <summary>Fits a radio to <paramref name="h"/> talking to a base station at <paramref name="basePosition"/>; dToF
@@ -106,14 +143,14 @@ public sealed class World
 
     /// <summary>The strobe goes off (the operator's command must already have arrived): false while it recharges.
     /// A flash dazzles the Thing in range and line of sight, and the camera takes a still at once.</summary>
-    public bool FireStrobe(Hopper h)
+    public bool FireStrobe(IRobot h)
     {
         if (Time < h.StrobeReadyAt || h.Fallen) return false;
-        h.StrobeReadyAt = Time + h.Params.StrobeRecharge;
+        h.StrobeReadyAt = Time + h.StrobeRecharge;
         h.StrobeFlashes++;
         Vec3 from = h.Position + new Vec3(0, 0, 0.05);
         foreach (Creatures.Thing th in _things)
-            if (!th.Flash(from, h.Params.StrobeRange, Time)) th.Light(from, 15, Time); // out of reach, the flash still shows
+            if (!th.Flash(from, h.StrobeRange, Time)) th.Light(from, 15, Time); // out of reach, the flash still shows
         h.Camera?.Rush();
         return true;
     }
@@ -126,15 +163,16 @@ public sealed class World
         bool tick = Steps % FirmwareDivider == 0;
         var clock = new StepClock(Time, tick, tick, FirmwareDt, FirmwareDt);
         foreach (Hopper h in _robots) h.Step(Dt, h.Input, clock);
+        if (tick) foreach (WalkerRobot w in _walkers) w.Step(Time);
         Time += Dt;
         Steps++;
-        if (_things.Count > 0 && _robots.Count > 0 && Time - _thingClock >= 0.05)
+        if (_things.Count > 0 && _units.Count > 0 && Time - _thingClock >= 0.05)
         {
             _thingClock = Time;
-            Hopper prey = _robots[0]; // VS1: one robot to hunt
-            if (prey.Hops != prey.HopsHeard)
+            IRobot prey = _units[0]; // VS1: one robot to hunt
+            if (prey.Noises != _heard[0])
             {
-                prey.HopsHeard = prey.Hops;
+                _heard[0] = prey.Noises;
                 foreach (Creatures.Thing th in _things) th.Hear(prey.Position, Time);
             }
             foreach (Creatures.Thing th in _things) th.Update(0.05, Time, prey);
@@ -181,6 +219,65 @@ public sealed class World
                 if (changed && link.SendCorrection()) h.ReceiveCorrection(m);
             }
         }
+        foreach (WalkerRobot w in _walkers) SenseWalker(w, tick);
+    }
+
+    /// <summary>The walker's dToF frames, camera stills, radio and the base station's correction (as for a hopper,
+    /// without the laser, the assist and the link recovery).</summary>
+    private void SenseWalker(WalkerRobot w, bool tick)
+    {
+        WalkerEstimator est = w.Estimator;
+        if (w.Tof is { } tof && Time - w.TofLastTime >= tof.Period)
+        {
+            w.TofLastTime = Time;
+            TofFrame f = tof.Capture(Time, new TofPose(w.Position, w.Attitude, w.Velocity, w.AngularVelocity),
+                est.Position, est.Attitude, est.Gyro.Length);
+            w.Radio?.Push(f.ToPacket(w.ResetCount, w.AppliedCorrection, null));
+        }
+        if (tick && w.Camera is { } cam) ScheduleCamera(w, cam);
+        while (w.CameraOut.Count > 0 && Time >= w.CameraOut[0].Ready)
+        {
+            w.Radio?.Push(w.CameraOut[0].Packet);
+            w.CameraOut.RemoveAt(0);
+        }
+        if (w.Radio is { } radio)
+        {
+            if (Time - w.ChannelLastTime >= 0.05)
+            {
+                w.ChannelLastTime = Time;
+                radio.UpdateChannel(Time, w.Position);
+            }
+            if (tick) radio.Process(Time);
+        }
+        if (w.Radio is { CorrectionSource: { } source } link && Time - w.CorrectionLastTime >= CorrectionPeriod)
+        {
+            w.CorrectionLastTime = Time;
+            MapCorrection m = source(), a = w.AppliedCorrection ?? MapCorrection.Zero;
+            bool changed = (m.Translation - a.Translation).Length > 0.01 || System.Math.Abs(m.Theta - a.Theta) > 0.2 * MathUtil.Deg;
+            if (changed && link.SendCorrection()) w.ReceiveCorrection(m);
+        }
+    }
+
+    /// <summary>The walker's stills: one per period whenever the expected blur allows (it walks smoothly; no apex).</summary>
+    private void ScheduleCamera(WalkerRobot w, CameraSensor cam)
+    {
+        CameraParams p = cam.Params;
+        WalkerEstimator est = w.Estimator;
+        bool due = Time >= cam.BusyUntil && Time - cam.LastTime >= p.Period;
+        if (!due || w.Tof?.Last is null || w.Fallen) return;
+        if (cam.ExpectedBlur(est.Gyro.Length) >= p.MaxBlur) return;
+        CameraStill s = cam.Capture(Time, new TofPose(w.Position, w.Attitude, w.Velocity, w.AngularVelocity), false,
+            w.HeightAboveFeet ?? w.Params.Body.StandHeight);
+        if (s.Led) foreach (Creatures.Thing th in _things) th.Light(w.Position, 10, Time);
+        var packet = new CameraPacket
+        {
+            Time = Time, Sequence = cam.Captures, ThumbWidth = CameraStill.ThumbWidth, ThumbHeight = CameraStill.ThumbHeight,
+            Thumb = s.Thumb, TilesX = s.TilesX, TilesY = s.TilesY, Labels = s.Labels, Confidence = s.Confidence, Gain = s.Gain,
+            Led = s.Led, BlurPx = s.BlurPx, HorizontalFov = p.HorizontalFov, Readout = p.Readout, AtApex = false,
+            MountPosition = w.Params.Tof.Position, Depression = w.Params.Tof.Depression, EstimatedPosition = est.Position,
+            EstimatedAttitude = est.Attitude, Gyro = est.Gyro, ResetCount = w.ResetCount, AppliedCorrection = w.AppliedCorrection,
+        };
+        Queue(w.CameraOut, Time + s.Timing.Total, packet);
     }
 
     /// <summary>The ESP32 times its stills itself (checked every firmware tick): one per period, at the top of a hop
@@ -216,11 +313,13 @@ public sealed class World
     }
 
     /// <summary>A camera or laser packet leaves the ESP32 at <paramref name="ready"/> (kept in time order).</summary>
-    private static void Queue(Hopper h, double ready, Packet packet)
+    private static void Queue(Hopper h, double ready, Packet packet) => Queue(h.CameraOut, ready, packet);
+
+    private static void Queue(List<(double Ready, Packet Packet)> outbox, double ready, Packet packet)
     {
-        int i = h.CameraOut.Count;
-        while (i > 0 && h.CameraOut[i - 1].Ready > ready) i--;
-        h.CameraOut.Insert(i, (ready, packet));
+        int i = outbox.Count;
+        while (i > 0 && outbox[i - 1].Ready > ready) i--;
+        outbox.Insert(i, (ready, packet));
     }
 
     /// <summary>The operator starts a laser sweep (the command must already have arrived): the go-to assist stops.

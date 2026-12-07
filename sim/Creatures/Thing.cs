@@ -172,7 +172,7 @@ public sealed class Thing
     }
 
     /// <summary>One update (every 50 ms) against the robot <paramref name="r"/>.</summary>
-    public void Update(double dt, double time, Hopper r)
+    public void Update(double dt, double time, IRobot r)
     {
         Moving = false;
         bool watched = time - SeenTime < WatchHold;
@@ -253,7 +253,7 @@ public sealed class Thing
 
     /// <summary>Hide behind something, wait, step out where it can see the robot, look, hide again; caught by a
     /// sensor it ducks back at once.</summary>
-    private void Stalk(double dt, double time, Hopper r, bool sees, bool watched, double d)
+    private void Stalk(double dt, double time, IRobot r, bool sees, bool watched, double d)
     {
         var robot = new Vec2(r.Position.X, r.Position.Y);
         bool phaseOver = time >= _phaseUntil && (_goal is not Vec2 g0 || Flat(new Vec3(g0.X, g0.Y, 0)) < 0.35);
@@ -309,7 +309,7 @@ public sealed class Thing
         return big[(int)Math.Floor(_rng.NextDouble() * big.Count)].Center;
     }
 
-    private void Hit(double time, Hopper r, double d)
+    private void Hit(double time, IRobot r, double d)
     {
         double tx = r.Position.X - Position.X, ty = r.Position.Y - Position.Y;
         r.Kick(new Vec3(-tx / d * 1.5, -ty / d * 1.5, 1.2), new Vec3(8 * (_rng.NextDouble() - 0.5), 8 * (_rng.NextDouble() - 0.5), 6));

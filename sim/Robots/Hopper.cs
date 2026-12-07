@@ -24,7 +24,7 @@ public readonly record struct StepClock(double T, bool EstimatorTick, bool Contr
 /// drag, 1S battery, IMU and its firmware. Reference: <c>class Robot</c> in reference/core.js; the step order and every
 /// expression follow it so the golden test can compare trajectories.
 /// </summary>
-public sealed class Hopper : IHopperSensors
+public sealed class Hopper : IHopperSensors, IRobot
 {
     /// <summary>Hull contact points in the body frame [m]. Reference: <c>HULL</c>.</summary>
     public static readonly Vec3[] HullPoints =
@@ -141,8 +141,10 @@ public sealed class Hopper : IHopperSensors
     /// <summary>When the strobe's capacitor is charged again [s].</summary>
     public double StrobeReadyAt { get; set; }
     public int StrobeFlashes { get; set; }
-    /// <summary>Hops the creatures have already been told about.</summary>
-    internal int HopsHeard { get; set; }
+    double IRobot.StrobeRange => _p.StrobeRange;
+    double IRobot.StrobeRecharge => _p.StrobeRecharge;
+    /// <summary>The creatures hear every lift-off.</summary>
+    int IRobot.Noises => Hops;
 
     /// <summary>Something hit the robot: velocity and angular velocity change at once (same frames as the state).</summary>
     public void Kick(Vec3 dv, Vec3 dw)
@@ -555,11 +557,12 @@ public sealed class Hopper : IHopperSensors
 }
 
 /// <summary>Electrical power [W] (or energy [J]) by consumer.</summary>
-public readonly record struct PowerBreakdown(double Electronics, double Props, double Winch, double Tof, double Radio, double Camera)
+/// <param name="Legs">A walker's leg servos.</param>
+public readonly record struct PowerBreakdown(double Electronics, double Props, double Winch, double Tof, double Radio, double Camera, double Legs = 0)
 {
-    public double Total => Electronics + Props + Winch + Tof + Radio + Camera;
+    public double Total => Electronics + Props + Winch + Tof + Radio + Camera + Legs;
 
     public PowerBreakdown Add(PowerBreakdown p, double dt) => new(
         Electronics + p.Electronics * dt, Props + p.Props * dt, Winch + p.Winch * dt,
-        Tof + p.Tof * dt, Radio + p.Radio * dt, Camera + p.Camera * dt);
+        Tof + p.Tof * dt, Radio + p.Radio * dt, Camera + p.Camera * dt, Legs + p.Legs * dt);
 }
