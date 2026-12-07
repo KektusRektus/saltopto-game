@@ -27,9 +27,19 @@ public sealed class TerrainFootholds : IFootholds
         _forbidden = forbidden;
     }
 
+    /// <summary>How far from a drop or a ledge a foothold must be [m].</summary>
+    public const double EdgeMargin = 0.03;
+
     public Vec3? Choose(Vec2 wanted, Vec3 from)
     {
         if (_forbidden?.Invoke(wanted) == true) return null;
-        return new Vec3(wanted.X, wanted.Y, _terrain.TopAt(wanted.X, wanted.Y));
+        double z = _terrain.TopAt(wanted.X, wanted.Y);
+        // not right at the brink of a drop or a ledge: a foot there would slip off the edge
+        for (int k = 0; k < 4; k++)
+        {
+            double a = k * Math.PI / 2;
+            if (Math.Abs(_terrain.TopAt(wanted.X + EdgeMargin * Math.Cos(a), wanted.Y + EdgeMargin * Math.Sin(a)) - z) > 0.05) return null;
+        }
+        return new Vec3(wanted.X, wanted.Y, z);
     }
 }

@@ -232,4 +232,32 @@ public class QuadrupedLimbTests
         Assert.True(q.Position.X > 0.3, "it did not trot up to the edge");
         Assert.True(q.Position.Z > 0.3, "it went over the edge");
     }
+
+    [Fact]
+    public void Footholds_keep_off_the_brink_of_a_ledge()
+    {
+        var t = Flat(t => t.AddBox(new Vec3(0, 0, 0.125), new Vec3(1, 1, 0.25), 0, "platform"));
+        var f = new TerrainFootholds(t);
+        Assert.Null(f.Choose(new Vec2(0.49, 0), Vec3.Zero));
+        Assert.Null(f.Choose(new Vec2(0.52, 0), Vec3.Zero));
+        Assert.NotNull(f.Choose(new Vec2(0.4, 0), Vec3.Zero));
+        Assert.NotNull(f.Choose(new Vec2(0.6, 0), Vec3.Zero));
+    }
+
+    [Theory]
+    [InlineData(15, false)]
+    [InlineData(42, true)]
+    public void Feet_on_a_tilted_slab_slip_only_when_it_is_steeper_than_friction_holds(double slopeDeg, bool slips)
+    {
+        // (friction 0.7 holds up to 35°: the friction cone is about the slab's face, not the vertical)
+        var t = Flat(t => t.AddBox(new Vec3(0, 0, -0.5), new Vec3(3, 3, 1), 0, "slab", 0, slopeDeg * MathUtil.Deg, 0));
+        var q = Make(t);
+        bool slipped = false;
+        for (int i = 0; i < 1000; i++)
+        {
+            q.Step();
+            foreach (QuadrupedLeg l in q.Legs) slipped |= l.Slipping;
+        }
+        Assert.Equal(slips, slipped);
+    }
 }

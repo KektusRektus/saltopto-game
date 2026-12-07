@@ -188,7 +188,10 @@ public sealed partial class Quadruped
             {
                 FollowProp(l);
                 Vec3 rb = R.TransposeMultiply(l.Foot - hip);
-                if (!LegKinematics.InLimits(P, rb, l.Side, 0.04))
+                // (stretched out a little past its reach it only stops pushing and the body sinks onto it; the gait
+                // steps it soon)
+                if (!LegKinematics.InLimits(P, rb.Length > P.MaxReach ? rb * (P.MaxReach / rb.Length) : rb, l.Side, 0.04)
+                    || rb.Length > 1.15 * P.MaxReach)
                 {
                     // the joints cannot hold the foot there any more: the leg lets it go
                     l.OutOfReach = true;
@@ -286,7 +289,7 @@ public sealed partial class Quadruped
             if (rr > 1e-6) f += Vec3.Cross(tauAtt, l.Foot - Position) * (l.Load / rr);
         }
         // the ground can only push, and only within the friction cone
-        Vec3 n = l.Face ?? (l.On >= 0 ? _props!.NormalAt(l.On, l.Foot) : _terrain.Normal(l.Foot.X, l.Foot.Y));
+        Vec3 n = l.Face ?? (l.On >= 0 ? _props!.NormalAt(l.On, l.Foot) : GroundNormal(l.Foot));
         if (l.Face is not null && active)
         {
             // a foot against a wall presses into it hard enough for friction to hold what it carries
@@ -409,6 +412,11 @@ public sealed partial class Quadruped
         }
         return prop;
     }
+
+    /// <summary>The surface normal under a foot standing on the level: the face of a fixed thing it stands on (a
+    /// tilted slab), else the height map's.</summary>
+    private Vec3 GroundNormal(Vec3 foot) =>
+        _terrain.Contact(foot - new Vec3(0, 0, 0.004)) is { } c && c.Normal.Z > 0.7 ? c.Normal : _terrain.Normal(foot.X, foot.Y);
 
     /// <summary>A point of the body (shell or knee) pressed into something gets pushed back out. The shell's
     /// contact with the floor is done by its corners against the height map, so <paramref name="floor"/> is false
