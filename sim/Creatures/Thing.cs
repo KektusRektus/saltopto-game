@@ -21,6 +21,8 @@ public enum ThingState
     Stunned,
     /// <summary>Runs away (after the strobe or after a hit), then leaves the robot alone for a while.</summary>
     Fleeing,
+    /// <summary>Shot: a heap on the floor, for good.</summary>
+    Dead,
 }
 
 /// <summary>
@@ -115,15 +117,32 @@ public sealed class Thing
         SeenTime = time;
     }
 
-    private bool Calm(double time) => time < _cooldownUntil || State is ThingState.Stunned or ThingState.Fleeing;
+    private bool Calm(double time) => time < _cooldownUntil || State is ThingState.Stunned or ThingState.Fleeing or ThingState.Dead;
+
+    public bool Dead => State == ThingState.Dead;
+    /// <summary>Height of what is left after a shot [m].</summary>
+    public const double HeapHeight = 0.35;
 
     /// <summary>The robot landed a hop at <paramref name="at"/>: heard within <see cref="HearRange"/> (half through walls).</summary>
-    public void Hear(Vec3 at, double time)
+    /// <param name="range">How far this noise carries (a shot: much further than a hop).</param>
+    public void Hear(Vec3 at, double time, double range = HearRange)
     {
         if (Calm(time) || State is ThingState.Stalk or ThingState.Attack) return;
         double d = Flat(at);
-        if (d > HearRange || (d > HearRange / 2 && !LineOfSight(at))) return;
+        if (d > range || (d > range / 2 && !LineOfSight(at))) return;
         StartHunt(at, time);
+    }
+
+    /// <summary>A shot hit it: it goes down and stays down (what is left is a low heap the sensors still see).</summary>
+    public void Kill()
+    {
+        if (Dead) return;
+        State = ThingState.Dead;
+        StrikeAt = null;
+        _goal = null;
+        Moving = false;
+        Vec3 p = Position;
+        _terrain.MovePrim(_prim, new Vec3(p.X, p.Y, HeapHeight - Height / 2));
     }
 
     /// <summary>Light at <paramref name="at"/> (LED still, laser line, strobe): seen within <paramref name="range"/> in line of sight.</summary>
@@ -163,7 +182,7 @@ public sealed class Thing
     /// line of sight, it freezes and then flees. True if it was hit.</summary>
     public bool Flash(Vec3 from, double range, double time)
     {
-        if (Flat(from) > range || !LineOfSight(from)) return false;
+        if (Dead || Flat(from) > range || !LineOfSight(from)) return false;
         _stunUntil = time + StunTime;
         _fleeUntil = _stunUntil + FleeTime;
         _cooldownUntil = _fleeUntil + StrobeCooldown * Params.Cooldown;
@@ -175,6 +194,7 @@ public sealed class Thing
     public void Update(double dt, double time, IRobot r)
     {
         Moving = false;
+        if (Dead) return;
         bool watched = time - SeenTime < WatchHold;
         if (time < _stunUntil) { State = ThingState.Stunned; StrikeAt = null; return; }
         if (time < _fleeUntil)

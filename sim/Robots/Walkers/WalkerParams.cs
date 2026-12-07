@@ -21,6 +21,9 @@ public sealed record WalkerParams
     /// <summary>Two-axis rotating lidar on top of the nose.</summary>
     public LidarParams Lidar { get; init; } = new();
 
+    /// <summary>The jerry-rigged shotgun on its back; null = none fitted.</summary>
+    public ShotgunParams? Shotgun { get; init; } = new();
+
     /// <summary>Stills while it walks (it never flies): the blur limit decides.</summary>
     public CameraParams Camera { get; init; } = new() { When = CameraWhen.Stance, SpinPause = false };
 

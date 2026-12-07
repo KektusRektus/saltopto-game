@@ -36,6 +36,7 @@ public sealed class WalkerRobot : IRobot
         Body = new Quadruped(p.Body, terrain, new TerrainFootholds(terrain), spawn, yaw) { Input = { Gait = WalkerGait.Auto } };
         Imu = new Imu(p.Electronics, rng);
         Battery = new Battery(p.CapacityAh, p.InternalResistance);
+        Gun = p.Shotgun is { } g ? new Shotgun(g) : null;
         Estimator = new WalkerEstimator(p.Electronics.G, p.Electronics.GyroNoise, p.Electronics.AccNoise, p.OdometryDrift, p.OdometryYawDrift);
         Reset(spawn, yaw);
     }
@@ -53,6 +54,8 @@ public sealed class WalkerRobot : IRobot
     public Sensors.CameraSensor? Camera { get; internal set; }
     public Radio.RadioLink? Radio { get; internal set; }
     public Sensors.Lidar? Lidar { get; internal set; }
+    /// <summary>The shotgun on its back (null: none fitted).</summary>
+    public Shotgun? Gun { get; }
 
     public Vec3 Position => Body.Position;
     public Vec3 Velocity => Body.Velocity;

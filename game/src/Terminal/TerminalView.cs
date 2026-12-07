@@ -273,7 +273,7 @@ public partial class TerminalView : Control
         _status.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         row.AddChild(_status);
         var unitKeys = Setup.Unit.Walker
-            ? new[] { ("WASD", "walk"), ("Q/E", "turn"), ("SHIFT", "slow"), ("G", "gait"), ("H", "sit up"), ("SPACE", "rear up"), ("C", "scan spin"), ("X", "relay"), ("L", "strobe"), ("T", "reset") }
+            ? new[] { ("WASD", "walk"), ("Q/E", "turn"), ("SHIFT", "slow"), ("G", "gait"), ("H", "sit up"), ("SPACE", "rear up"), ("C", "scan spin"), ("X", "relay"), ("L", "strobe"), ("K K", "fire"), ("T", "reset") }
             : new[] { ("WASD", "hop"), ("SPACE", "in place"), ("Q/E", "turn"), ("RMB", "go there"), ("C", "scan spin"), ("X", "relay"), ("L", "strobe"), ("Z", "laser"), ("T", "reset") };
         foreach (var (key, what) in System.Linq.Enumerable.Concat(unitKeys, new[] { ("F1", "truth"), ("F2", "map view"), ("F3", "scanlines"), ("F12", "debug") }))
         {
@@ -457,7 +457,8 @@ public partial class TerminalView : Control
         if (h.Robot?.Laser is { } lz)
             Set("LASR", (lz.Busy ? $"{lz.State.ToString().ToLowerInvariant()} {lz.Progress * 100:F0} %" : "idle") + $"  {b.LaserFramesReceived} lines  {b.Laser.Count} pts", false);
         double charge = r.StrobeReadyAt - now;
-        Set("STRB", (charge > 0 ? $"charging {charge:F0} s" : "ready") + $"  flashes {r.StrobeFlashes}", false);
+        Set("STRB", (charge > 0 ? $"charging {charge:F0} s" : "ready") + $"  flashes {r.StrobeFlashes}" +
+                    (h.Walker?.Gun is { } gun ? (gun.Loaded ? $"   gun: {gun.Shells} shell" : "   gun: spent") : ""), false);
         Set("CAM", $"{b.Photos.Count} stills" + (r.Camera?.Last is { } st ? $"  gain {st.Gain:F2}  exp {st.Exposure * 1000:F1} ms" : ""), false);
     }
 

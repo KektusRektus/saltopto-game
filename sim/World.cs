@@ -157,6 +157,44 @@ public sealed class World
         return true;
     }
 
+    /// <summary>The walker's shotgun goes off (the operator's command must already have arrived). Each pellet flies along
+    /// its line from the muzzle; one that hits a Thing within range kills it. The bang carries far, the flash lights
+    /// the room (and the camera takes a still), the recoil shoves the walker back. Null when there is no shell.</summary>
+    /// <returns>True if a Thing went down (truth: the operator only sees what the sensors bring back).</returns>
+    public bool? FireShotgun(WalkerRobot w)
+    {
+        if (w.Gun is not { } gun || !w.Armed || !gun.Spend()) return null;
+        ShotgunParams p = gun.Params;
+        Mat3 r = Mat3.FromQuat(w.Attitude);
+        Vec3 muzzle = w.Position + r * p.Muzzle;
+        Vec3 axis = r * Vec3.UnitX;
+        bool killed = false;
+        foreach (Vec3 db in gun.PelletDirections())
+        {
+            Vec3 d = r * db;
+            if (Terrain.RayAll(muzzle, d, p.Range, null) is not { } hit || hit.Material != Levels.Materials.Unknown) continue;
+            Vec3 at = muzzle + d * hit.T;
+            foreach (Creatures.Thing th in _things)
+                if (!th.Dead && MathUtil.Hypot(th.Position.X - at.X, th.Position.Y - at.Y) < Creatures.Thing.Radius + 0.1)
+                {
+                    th.Kill();
+                    killed = true;
+                }
+        }
+        foreach (Creatures.Thing th in _things)
+        {
+            th.Hear(muzzle, Time, p.HeardRange);
+            th.Light(muzzle, 15, Time);
+        }
+        double m = w.Params.Body.BodyMass;
+        Vec3 size = w.Params.Body.BodySize;
+        double iy = m / 12 * (size.X * size.X + size.Z * size.Z);
+        // the tube sits above the centre of mass: the kick also pitches the nose up
+        w.Kick(axis * (-p.Recoil / m), r * new Vec3(0, -p.Recoil * p.Muzzle.Z / iy, 0));
+        w.Camera?.Rush();
+        return killed;
+    }
+
     /// <summary>Downlink period of the base station's correction [s]. Reference: <c>smUplinkPeriod</c>.</summary>
     public const double CorrectionPeriod = 0.5;
 

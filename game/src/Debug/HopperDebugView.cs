@@ -23,7 +23,7 @@ namespace Saltopto.Game.Debug;
 /// M slow motion, V dToF points, B base station map (points / surface / both / off). Right click on the floor: hop
 /// there (on-board assist). Not what the player sees.
 /// Walker: W / S forward and back, A / D sideways, Q / E turn, Shift slow (crawl speed), G gait (auto, crawl, trot),
-/// H sit up (looks over things), Space held: rear up against a wall or box.
+/// H sit up (looks over things), Space held: rear up against a wall or box, K twice: fire the shotgun.
 /// </summary>
 public partial class HopperDebugView : Node3D
 {
@@ -303,6 +303,9 @@ public partial class HopperDebugView : Node3D
                 _walkerGait = _walkerGait switch { WalkerGait.Auto => WalkerGait.Crawl, WalkerGait.Crawl => WalkerGait.Trot, _ => WalkerGait.Auto };
                 CommandReport = $"Gait: {_walkerGait.ToString().ToLowerInvariant()}";
                 break;
+            case Key.K when _walker is not null:
+                FireShotgun();
+                break;
             case Key.H when _walker is not null:
                 _sitUp = !_sitUp;
                 CommandReport = _sitUp ? "Sitting up: looking over" : "Standing";
@@ -372,6 +375,24 @@ public partial class HopperDebugView : Node3D
         CommandReport = _world.FireStrobe(_unit) ? "Strobe fired" : "Strobe did not fire";
     }
 
+    private double _gunArmedUntil = -1;
+
+    /// <summary>K: the first press arms the shotgun (3 s), the second fires it (a command over the radio).</summary>
+    public void FireShotgun()
+    {
+        if (_walker?.Gun is not { } gun) { CommandReport = "No gun fitted"; return; }
+        if (!gun.Loaded) { CommandReport = "Shotgun: no shells left"; return; }
+        if (_world.Time > _gunArmedUntil)
+        {
+            _gunArmedUntil = _world.Time + 3;
+            CommandReport = "Shotgun armed: K again within 3 s to fire";
+            return;
+        }
+        _gunArmedUntil = -1;
+        if (!_link.SendCommand()) { CommandReport = "Fire command lost: no link. Still armed? Press K twice"; return; }
+        CommandReport = _world.FireShotgun(_walker) is null ? "Shotgun did not fire" : "Shot fired. No shells left";
+    }
+
     /// <summary>The Things in the truth view only: a placeholder (or game/models/thing.tscn) where each really is.</summary>
     private void UpdateThing()
     {
@@ -398,6 +419,13 @@ public partial class HopperDebugView : Node3D
         Node3D view = _thingViews[index];
         view.Visible = _truthShown;
         Vec3 p = thing.Position;
+        if (thing.Dead)
+        {
+            // shot: lying on the floor
+            view.Position = SimConvert.ToGodot(new Vec2(p.X, p.Y), Saltopto.Sim.Creatures.Thing.Radius);
+            view.Rotation = new Vector3(Mathf.Pi / 2, view.Rotation.Y, 0);
+            return;
+        }
         // the placeholder capsule is centred; a model scene stands on the floor
         view.Position = SimConvert.ToGodot(new Vec2(p.X, p.Y), view.Name.ToString().StartsWith("ThingPlaceholder") ? p.Z : 0);
         Vec3 to = _unit.Position - p;
@@ -572,6 +600,14 @@ public partial class HopperDebugView : Node3D
             MaterialOverride = new StandardMaterial3D { AlbedoColor = Colors.Red, EmissionEnabled = true, Emission = Colors.Red },
             Position = SimConvert.ToGodot(w.Params.Tof.Position),
         });
+        if (w.Gun is { } gun)
+            _body.AddChild(new MeshInstance3D
+            {
+                Name = "Shotgun",
+                Mesh = new BoxMesh { Size = SimConvert.ToGodot(new Vec3(0.14, 0.022, 0.022)).Abs() },
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.25f, 0.24f, 0.22f), Metallic = 0.7f, Roughness = 0.4f },
+                Position = SimConvert.ToGodot(gun.Params.Muzzle - new Vec3(0.07, 0, 0)),
+            });
         if (w.Lidar is not null)
             _body.AddChild(new MeshInstance3D
             {

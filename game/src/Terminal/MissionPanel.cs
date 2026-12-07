@@ -115,6 +115,7 @@ public partial class ReviewPanel : PanelContainer
         lines.Add($"Stills          {s.Photos.Count}");
         lines.Add($"Relays dropped  {h.Link.Relays.Count}");
         lines.Add($"Strobe flashes  {r.StrobeFlashes}");
+        if (h.Walker?.Gun is { } gun) lines.Add($"Shots fired     {gun.Fired}");
         lines.Add($"Unexplained     {sightings} returns, {contacts} contacts");
         _body.Text = string.Join("\n", lines);
     }
