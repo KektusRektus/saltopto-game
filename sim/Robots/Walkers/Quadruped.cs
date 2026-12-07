@@ -37,6 +37,8 @@ public sealed class WalkerInput
     public double TurnRate;
     /// <summary>How to walk: a careful crawl (one foot at a time, always over three) or a quick trot.</summary>
     public WalkerGait Gait = WalkerGait.Crawl;
+    /// <summary>Sit on the hind legs with the nose up (to look over an obstacle); no walking meanwhile.</summary>
+    public bool SitUp;
 }
 
 /// <summary>Crawl: one leg in the air at a time, the body always over the other three (statically stable, slow, for
@@ -69,7 +71,7 @@ public sealed class Quadruped
     private Vec2 _lean;
     private int _skipLeg = -1;
     private double _speed;
-    private double _pitch = 0;
+    private double _pitch;
     private int _trotPair = -1;
     private double _trotT;
     private Vec2 _leanRate;
@@ -107,6 +109,10 @@ public sealed class Quadruped
     /// <summary>No foothold for the next step: the walker waits (does not walk on).</summary>
     public bool Stalled { get; private set; }
     public int Steps { get; private set; }
+    /// <summary>How far it has sat up, 0 (standing) .. 1 (sitting, nose up at <see cref="QuadrupedParams.SitPitch"/>).</summary>
+    public double SitAmount => _pitch / Params.SitPitch;
+    /// <summary>The middle of the body's front face, where its sensors look out from.</summary>
+    public Vec3 Nose => Position + Mat3.FromQuat(Attitude) * new Vec3(Params.BodySize.X / 2, 0, 0);
     /// <summary>The gait in use (it follows <see cref="WalkerInput.Gait"/> between steps).</summary>
     public WalkerGait Gait { get; private set; }
     public double Time => _time;
@@ -135,6 +141,7 @@ public sealed class Quadruped
         _lean = new Vec2(0, 0);
         _speed = 0;
         _trotPair = -1;
+        _pitch = 0;
         _leanRate = new Vec2(0, 0);
         Fallen = Trapped = Stalled = false;
         _fallT = 0;
@@ -162,7 +169,18 @@ public sealed class Quadruped
     {
         QuadrupedParams P = Params;
         // the gait changes only between steps
-        if (_gaitLeg < 0 && _trotPair < 0) Gait = Input.Gait;
+        bool between = _gaitLeg < 0 && _trotPair < 0;
+        if (between) Gait = Input.Gait;
+        // sitting up: only between steps, and no walking until it is back on its feet
+        if ((Input.SitUp && between) || _pitch > 0)
+        {
+            double want = Input.SitUp ? P.SitPitch : 0;
+            _pitch = Math.Abs(want - _pitch) < P.SitRate * Dt ? want : _pitch + Math.Sign(want - _pitch) * P.SitRate * Dt;
+            _leanRate += (_lean * -(8.0 * 8.0) - _leanRate * (2 * 8.0)) * Dt;
+            _lean += _leanRate * Dt;
+            _speed = 0;
+            return;
+        }
         double vMax = Gait == WalkerGait.Trot ? P.TrotMaxSpeed : P.MaxSpeed;
         double vx = MathUtil.Clamp(Input.Velocity.X, -vMax, vMax), vy = MathUtil.Clamp(Input.Velocity.Y, -vMax, vMax) * 0.6;
         double wz = MathUtil.Clamp(Input.TurnRate, -P.MaxTurn, P.MaxTurn);
@@ -566,9 +584,18 @@ public sealed class Quadruped
         QuadrupedParams P = Params;
         Mat3 R = Mat3.FromQuat(Attitude);
         Vec3 wWorld = R * AngularVelocity;
+        Quat qy = Quat.FromAxisAngle(Vec3.UnitZ, _targetYaw), qt = qy * Quat.FromAxisAngle(Vec3.UnitY, -_pitch);
         var target = new Vec3(_targetXY.X + _lean.X, _targetXY.Y + _lean.Y, StanceZ() + P.StandHeight - P.Hip.Z);
+        if (_pitch > 0)
+        {
+            // sitting: the body pitches nose up about its hind hips, which stay where they stood but sink to
+            // SitHeight; the front hips rise and the front legs stand straighter
+            double s01 = _pitch / P.SitPitch;
+            var rear = new Vec3(-P.Hip.X, 0, P.Hip.Z);
+            Vec3 o = Mat3.FromQuat(qy) * rear - Mat3.FromQuat(qt) * rear;
+            target += new Vec3(o.X, o.Y, o.Z - s01 * (P.StandHeight - P.SitHeight));
+        }
         TargetPosition = target;
-        Quat qt = Quat.FromAxisAngle(Vec3.UnitZ, _targetYaw) * Quat.FromAxisAngle(Vec3.UnitY, -_pitch);
         Mat3 Rt = Mat3.FromQuat(qt);
         // attitude: a PD torque toward the target attitude (yaw is left mostly to the hip springs), made by the
         // standing feet with the least force (each pushes sideways to its lever arm); on two feet this is what

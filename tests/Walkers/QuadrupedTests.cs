@@ -151,6 +151,32 @@ public class QuadrupedTests
     }
 
     [Fact]
+    public void It_sits_up_to_look_higher_and_stands_again()
+    {
+        var t = Flat();
+        var q = new Quadruped(new QuadrupedParams(), t, new TerrainFootholds(t), new Vec2(0, 0));
+        q.Run(1);
+        double nose0 = q.Nose.Z;
+        q.Input.SitUp = true;
+        q.Input.Velocity = new Vec2(0.1, 0); // ignored while sitting
+        q.Run(3);
+        var up = Mat3.FromQuat(q.Attitude) * Vec3.UnitX;
+        double pitch = Math.Asin(up.Z) / MathUtil.Deg;
+        _out.WriteLine($"sit: nose {nose0:F3} -> {q.Nose.Z:F3} m, pitch {pitch:F1}°, x {q.Position.X:F3}");
+        Assert.False(q.Fallen);
+        Assert.Equal(1.0, q.SitAmount, 3);
+        Assert.InRange(pitch, 20, 30);
+        Assert.True(q.Nose.Z > nose0 + 0.05, "nose did not rise");
+        Assert.True(Math.Abs(q.Position.X) < 0.05, "walked while sitting");
+        Assert.All(q.Legs, l => Assert.Equal(LegPhase.Stance, l.Phase));
+        q.Input.SitUp = false;
+        q.Run(3);
+        Assert.Equal(0.0, q.SitAmount, 3);
+        Assert.True(Tilt(q) < 2);
+        Assert.True(q.Position.X > 0.05, "did not walk on after standing up");
+    }
+
+    [Fact]
     public void It_steps_onto_a_low_ledge()
     {
         var t = new Terrain(10, 0.05);
