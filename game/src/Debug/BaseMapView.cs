@@ -88,17 +88,94 @@ public partial class BaseMapView : Node3D
     /// <summary>The robot as the base station knows it (follow this when the true level is hidden).</summary>
     public Node3D Robot => _ghost;
 
-    /// <summary>A simple robot shape: body, heading nose and leg, cyan, unshaded.</summary>
-    private static Node3D BuildGhost()
+    /// <summary>The follow target (the camera follows it); the robot itself is drawn by <see cref="DrawWire"/>.</summary>
+    private static Node3D BuildGhost() => new() { Name = "BaseRobot", Visible = false };
+
+    private readonly MeshInstance3D _wire = new() { Name = "RobotWire", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+    private readonly ImmediateMesh _wireMesh = new();
+    private object? _wirePacket;
+    private static readonly Saltopto.Sim.Robots.HopperParams HopperDesign = new();
+    private static readonly Saltopto.Sim.Robots.Walkers.QuadrupedParams WalkerDesign = new Saltopto.Sim.Robots.Walkers.WalkerParams().Body;
+
+    /// <summary>
+    /// The unit as a wireframe at the base station's pose, from the last dToF packet only: a hopper's hub, prop arms
+    /// and leg (to its believed stance foot, or hanging straight in flight); a walker's body box and legs (hip, knee
+    /// from the leg's own inverse kinematics, foot from the joint encoders). Standing feet get a cross.
+    /// </summary>
+    private void DrawWire(PlacedFrame f)
     {
-        StandardMaterial3D mat = _ghostMaterial;
-        var g = new Node3D { Name = "BaseRobot", Visible = false };
-        g.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.05f, Height = 0.1f }, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-        // nose along body +x (Godot +x)
-        g.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.08f, 0.015f, 0.015f) }, Position = new Vector3(0.07f, 0, 0), MaterialOverride = mat });
-        // leg down to the foot (0.11 m below the body centre when standing)
-        g.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.005f, BottomRadius = 0.005f, Height = 0.11f }, Position = new Vector3(0, -0.055f, 0), MaterialOverride = mat });
-        return g;
+        _wireMesh.ClearSurfaces();
+        _wireMesh.SurfaceBegin(Mesh.PrimitiveType.Lines, _ghostMaterial);
+        Mat3 r = Mat3.FromQuat(f.Attitude);
+        Vec3 o = f.Position;
+        void Line(Vec3 a, Vec3 b) { _wireMesh.SurfaceAddVertex(SimConvert.ToGodot(a)); _wireMesh.SurfaceAddVertex(SimConvert.ToGodot(b)); }
+        void BodyLine(Vec3 a, Vec3 b) => Line(o + r * a, o + r * b);
+        void Cross(Vec3 at, double s)
+        {
+            Line(at - new Vec3(s, 0, 0), at + new Vec3(s, 0, 0));
+            Line(at - new Vec3(0, s, 0), at + new Vec3(0, s, 0));
+            Line(at, at + new Vec3(0, 0, 2 * s));
+        }
+        void Ring(Vec3 c, Vec3 u, Vec3 v, double rad)
+        {
+            const int n = 12;
+            for (int k = 0; k < n; k++)
+            {
+                double a0 = 2 * Mathf.Pi * k / n, a1 = 2 * Mathf.Pi * (k + 1) / n;
+                BodyLine(c + u * (rad * System.Math.Cos(a0)) + v * (rad * System.Math.Sin(a0)),
+                         c + u * (rad * System.Math.Cos(a1)) + v * (rad * System.Math.Sin(a1)));
+            }
+        }
+
+        if (f.Packet.Feet is { Length: 4 } feet)
+        {
+            var w = WalkerDesign;
+            Vec3 h = w.BodySize * 0.5;
+            for (int k = 0; k < 4; k++)
+            {
+                // the 12 edges of the body box
+                double sy = (k & 1) == 0 ? 1 : -1, sz = (k & 2) == 0 ? 1 : -1;
+                BodyLine(new Vec3(-h.X, sy * h.Y, sz * h.Z), new Vec3(h.X, sy * h.Y, sz * h.Z));
+                BodyLine(new Vec3(sy * h.X, -h.Y, sz * h.Z), new Vec3(sy * h.X, h.Y, sz * h.Z));
+                BodyLine(new Vec3(sy * h.X, sz * h.Y, -h.Z), new Vec3(sy * h.X, sz * h.Y, h.Z));
+            }
+            BodyLine(new Vec3(h.X, 0, 0), new Vec3(h.X + 0.06, 0, 0)); // nose
+            for (int i = 0; i < 4; i++)
+            {
+                Vec3 hip = new(i < 2 ? w.Hip.X : -w.Hip.X, (i & 1) == 0 ? w.Hip.Y : -w.Hip.Y, w.Hip.Z);
+                int side = hip.Y >= 0 ? 1 : -1;
+                Vec3 knee = hip + Saltopto.Sim.Robots.Walkers.LegKinematics.Knee(w, feet[i] - hip, side, hip.X > 0);
+                BodyLine(hip, knee);
+                BodyLine(knee, feet[i]);
+                if ((f.Packet.FeetStance & (1 << i)) != 0) Cross(o + r * feet[i], 0.02);
+            }
+        }
+        else
+        {
+            var hp = HopperDesign;
+            Ring(Vec3.Zero, new Vec3(1, 0, 0), new Vec3(0, 1, 0), 0.03); // hub
+            BodyLine(Vec3.Zero, new Vec3(0.05, 0, 0)); // nose
+            foreach (var (at, axis) in new[]
+            {
+                (new Vec3(0, hp.ArmRadius, hp.ArmHeight), new Vec3(1, 0, 0)), (new Vec3(0, -hp.ArmRadius, hp.ArmHeight), new Vec3(1, 0, 0)),
+                (new Vec3(hp.ArmRadius, 0, hp.ArmHeight), new Vec3(0, 1, 0)), (new Vec3(-hp.ArmRadius, 0, hp.ArmHeight), new Vec3(0, 1, 0)),
+            })
+            {
+                BodyLine(Vec3.Zero, at);
+                Vec3 u = Vec3.Cross(axis, new Vec3(0, 0, 1));
+                Ring(at, u, new Vec3(0, 0, 1), 0.017); // the prop disc faces along its thrust axis
+            }
+            if (f.Packet.StanceFoot is Vec3 sf)
+            {
+                // the robot's foot offset is in its own (uncorrected) frame: turn it with the correction
+                Mat3 re = Mat3.FromQuat(f.Packet.EstimatedAttitude);
+                Vec3 foot = o + r * re.TransposeMultiply(sf);
+                Line(o, foot);
+                Cross(foot, 0.015);
+            }
+            else BodyLine(Vec3.Zero, new Vec3(0, 0, -hp.LegExtended));
+        }
+        _wireMesh.SurfaceEnd();
     }
 
     public BaseMapView() : this(null!) { }
@@ -109,6 +186,8 @@ public partial class BaseMapView : Node3D
         AddChild(_surfaceRoot);
         AddChild(_pending);
         AddChild(_ghost);
+        _wire.Mesh = _wireMesh;
+        AddChild(_wire);
         ApplyMode();
     }
 
@@ -122,6 +201,7 @@ public partial class BaseMapView : Node3D
         _points.Mesh = null;
         _pending.Mesh = null;
         _ghost.Visible = false;
+        _wireMesh.ClearSurfaces();
     }
 
     public void SetMode(Mode mode)
@@ -157,6 +237,7 @@ public partial class BaseMapView : Node3D
         {
             _ghost.Visible = true;
             _ghost.Transform = new Transform3D(SimConvert.ToGodot(Mat3.FromQuat(f.Attitude)), SimConvert.ToGodot(f.Position));
+            if (!ReferenceEquals(f.Packet, _wirePacket)) { _wirePacket = f.Packet; DrawWire(f); }
         }
         if (_station.DisplaySerial == _serial) return;
         _serial = _station.DisplaySerial;

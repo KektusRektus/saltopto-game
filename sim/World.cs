@@ -272,7 +272,7 @@ public sealed class World
             w.TofLastTime = Time;
             TofFrame f = tof.Capture(Time, new TofPose(w.Position, w.Attitude, w.Velocity, w.AngularVelocity),
                 est.Position, est.Attitude, est.Gyro.Length);
-            w.Radio?.Push(f.ToPacket(w.ResetCount, w.AppliedCorrection, null));
+            w.Radio?.Push(f.ToPacket(w.ResetCount, w.AppliedCorrection, null, System.Linq.Enumerable.ToArray(w.EncoderFeet), w.StanceMask));
         }
         if (tick && w.Lidar is { } lidar && w.Armed && lidar.Tick(Time, w.Position, w.Attitude))
         {

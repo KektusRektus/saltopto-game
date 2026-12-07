@@ -82,6 +82,10 @@ public sealed class WalkerRobot : IRobot
 
     /// <summary>Where a standing foot is under the body, from the joint encoders (null: none standing) [m].</summary>
     public double? HeightAboveFeet { get; private set; }
+    /// <summary>The feet in the body frame from the joint encoders (FL, FR, HL, HR) at the last leg odometry [m].</summary>
+    public IReadOnlyList<Vec3> EncoderFeet => _legPrev;
+    /// <summary>Bit i: leg i stands (in stance and touching) at the last leg odometry.</summary>
+    public byte StanceMask { get; private set; }
 
     // world bookkeeping (sensor and radio schedules), as on the hopper
     internal double TofLastTime { get; set; }
@@ -176,6 +180,9 @@ public sealed class WalkerRobot : IRobot
             _standPrev[i] = stand;
         }
         _attPrev = Estimator.Attitude;
+        byte mask = 0;
+        for (int i = 0; i < 4; i++) if (_standPrev[i]) mask |= (byte)(1 << i);
+        StanceMask = mask;
         HeightAboveFeet = standing > 0 ? height / standing : null;
         if (n > 0) Estimator.UpdateBodyVelocity(re.TransposeMultiply(sum * (1.0 / n)), Params.LegVelocitySigma / Math.Sqrt(n));
         else if (standing == 0 && Estimator.Gyro.Length < 0.05 && Math.Abs(Imu.Acc.Length - Params.Electronics.G) < 0.3)

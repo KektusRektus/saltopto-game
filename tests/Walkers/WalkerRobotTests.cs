@@ -130,6 +130,37 @@ public class WalkerRobotTests
     }
 
     [Fact]
+    public void Its_frames_carry_the_encoder_feet_and_standing_ones_land_where_the_true_feet_are()
+    {
+        var world = new World(Flat());
+        WalkerRobot w = world.AddWalker(new WalkerParams(), new Rng(31), new Vec2(0, 0), 0, tofRng: new Rng(32), cameraRng: new Rng(33));
+        RadioLink link = world.FitRadio(w, new LinkParams { MaxRelays = 8 }, new Rng(34), new Vec2(-1, 0));
+        int frames = 0, checkedFeet = 0, swinging = 0;
+        double worst = 0;
+        link.Delivered = (p, _) =>
+        {
+            if (p is not TofPacket t) return;
+            frames++;
+            Assert.NotNull(t.Feet);
+            Assert.Equal(4, t.Feet!.Length);
+            Mat3 r = Mat3.FromQuat(t.EstimatedAttitude);
+            for (int i = 0; i < 4; i++)
+            {
+                if ((t.FeetStance & (1 << i)) == 0) { swinging++; continue; }
+                if (w.Body.Legs[i].Phase != Saltopto.Sim.Robots.Walkers.LegPhase.Stance) continue; // lifted since
+                worst = System.Math.Max(worst, (t.EstimatedPosition + r * t.Feet[i] - w.Body.Legs[i].Foot).Length);
+                checkedFeet++;
+            }
+        };
+        w.Input.Velocity = new Vec2(0.15, 0);
+        world.Run(4);
+        _out.WriteLine($"frames {frames}, standing feet checked {checkedFeet}, swinging {swinging}, worst {worst * 100:F1} cm");
+        Assert.True(checkedFeet > 100);
+        Assert.True(swinging > 0); // it walks: some legs are in the air
+        Assert.True(worst < 0.05, $"a standing foot drawn {worst * 100:F1} cm off");
+    }
+
+    [Fact]
     public void The_base_station_maps_a_box_in_front_of_it_from_its_packets()
     {
         var terrain = new Terrain(12, 0.05);

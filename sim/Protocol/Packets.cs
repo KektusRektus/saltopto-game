@@ -53,6 +53,11 @@ public sealed class TofPacket : Packet
     /// <summary>In stance: where the robot believes its foot is, relative to <see cref="EstimatedPosition"/> (leg
     /// encoder and attitude, the foot pinned at touchdown) [m]. Null in flight. Not in the reference.</summary>
     public Vec3? StanceFoot { get; init; }
+    /// <summary>A walker's feet in the body frame from its joint encoders (FL, FR, HL, HR) [m], for the operator's
+    /// picture of the robot. Null on a hopper. Not in the reference.</summary>
+    public Vec3[]? Feet { get; init; }
+    /// <summary>Bit i: walker leg i stands.</summary>
+    public byte FeetStance { get; init; }
 
     /// <summary>Header (pose, time) 36 bytes, a status byte per zone and 5 bytes per target. Reference: <c>Link.push</c>.</summary>
     public override int Bytes
@@ -62,6 +67,7 @@ public sealed class TofPacket : Packet
             int b = 36 + Zones * Zones;
             for (int k = 0; k < Zones * Zones; k++) b += 5 * TargetCount[k];
             if (StanceFoot is not null) b += 13; // a flag byte and three floats
+            if (Feet is not null) b += 1 + 6 * Feet.Length; // stance bits and three int16 mm per foot
             return b;
         }
     }

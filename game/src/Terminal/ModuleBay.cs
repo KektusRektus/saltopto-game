@@ -31,21 +31,29 @@ public partial class ModuleBay : PanelContainer
     private MainButton _upload = null!;
     private StatusDot _stagedDot = null!;
     private HFlowContainer _groups = null!;
+    /// <summary>The uplink column, kept at the right edge outside the flow (so it never wraps under the modules).</summary>
+    private HBoxContainer _side = null!;
     private double _smoothPower = -1;
     private string? _report;
 
     public override void _Ready()
     {
         AddThemeStyleboxOverride("panel", TerminalStyle.Box(TerminalStyle.Panel, TerminalStyle.Line2, 1));
-        _groups = new HFlowContainer();
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 0);
+        AddChild(row);
+        _groups = new HFlowContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _groups.AddThemeConstantOverride("h_separation", 0);
-        AddChild(_groups);
+        row.AddChild(_groups);
+        _side = new HBoxContainer();
+        row.AddChild(_side);
     }
 
     /// <summary>(Re)builds the groups for the modules in <paramref name="m"/>.</summary>
     private void Build(ModuleSettings m, bool hopper)
     {
         foreach (Node n in _groups.GetChildren()) n.QueueFree();
+        foreach (Node n in _side.GetChildren()) n.QueueFree();
         _rows.Clear();
         _localRows.Clear();
         _sends.Clear();
@@ -149,7 +157,10 @@ public partial class ModuleBay : PanelContainer
             () => System.Array.IndexOf(LaserBudgets, _laserBudget), i => _laserBudget = LaserBudgets[i]);
 
         VBoxContainer up = Group("Uplink", out _state, last: true);
-        ((Control)up.GetParent()).SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        var upPanel = (Control)up.GetParent();
+        _groups.RemoveChild(upPanel);
+        _side.AddChild(upPanel);
+        upPanel.SizeFlagsVertical = SizeFlags.ExpandFill;
         _power = TerminalStyle.Text("", TerminalStyle.Type.Control, TerminalStyle.Ink);
         _air = TerminalStyle.Text("", TerminalStyle.Type.Control, TerminalStyle.Ink);
         up.AddChild(_power);
@@ -178,7 +189,7 @@ public partial class ModuleBay : PanelContainer
     {
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 3);
-        row.AddChild(new Control { CustomMinimumSize = new Vector2(72, 0) });
+        row.AddChild(new Control { CustomMinimumSize = new Vector2(58, 0) });
         var send = new RibbonKey("Send") { TooltipText = "Send this module's staged settings over the radio" };
         send.Pressed += () => { Upload(m); Refresh(); };
         row.AddChild(send);
@@ -190,19 +201,18 @@ public partial class ModuleBay : PanelContainer
     private VBoxContainer Group(string title, out Label note, bool last = false)
     {
         var p = new PanelContainer();
-        StyleBoxFlat box = TerminalStyle.Box(Colors.Transparent, null, 0, 10, 6);
+        StyleBoxFlat box = TerminalStyle.Box(Colors.Transparent, null, 0, 7, 6);
         if (!last) { box.BorderWidthRight = 1; box.BorderColor = TerminalStyle.Line; }
         p.AddThemeStyleboxOverride("panel", box);
         _groups.AddChild(p);
         var v = new VBoxContainer();
         v.AddThemeConstantOverride("separation", 4);
         p.AddChild(v);
-        var head = new HBoxContainer();
-        head.AddThemeConstantOverride("separation", 10);
+        // title over its cost note (side by side the notes made the ribbon too wide for one row)
+        var head = new VBoxContainer();
+        head.AddThemeConstantOverride("separation", 0);
         head.AddChild(TerminalStyle.Text(title.ToUpperInvariant(), TerminalStyle.Type.Micro, TerminalStyle.Muted));
         note = TerminalStyle.Text("", TerminalStyle.Type.Micro, TerminalStyle.MutedStrong);
-        note.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        note.HorizontalAlignment = HorizontalAlignment.Right;
         head.AddChild(note);
         v.AddChild(head);
         return v;
@@ -236,7 +246,7 @@ public partial class ModuleBay : PanelContainer
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 3);
         Label l = TerminalStyle.Text(label.ToUpperInvariant(), TerminalStyle.Type.Label, TerminalStyle.Muted);
-        l.CustomMinimumSize = new Vector2(72, 0);
+        l.CustomMinimumSize = new Vector2(58, 0);
         l.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         row.AddChild(l);
         var keys = new RibbonKey[options.Length];
