@@ -66,10 +66,12 @@ public sealed class World
     /// <param name="rng">The walker's own random stream (IMU, joint encoders).</param>
     /// <param name="tofRng">The dToF sensor's own random stream; null = no sensor fitted.</param>
     /// <param name="cameraRng">The camera's own random stream; null = no camera fitted.</param>
+    /// <param name="lidarRng">The lidar's own random stream; null = no lidar fitted.</param>
     public WalkerRobot AddWalker(WalkerParams p, Rng rng, Numerics.Vec2 spawn, double yaw = System.Math.PI / 2, Rng? tofRng = null,
-        Rng? cameraRng = null)
+        Rng? cameraRng = null, Rng? lidarRng = null)
     {
         var w = new WalkerRobot(p, Terrain, rng, spawn, yaw);
+        if (lidarRng != null) w.Lidar = new Lidar(p.Lidar, Terrain, lidarRng) { CreatureHit = ThingSeen };
         if (tofRng != null) w.Tof = new TofSensor(p.Tof, Terrain, tofRng) { CreatureHit = ThingSeen };
         if (cameraRng != null) w.Camera = new CameraSensor(p.Camera, p.Tof, Terrain, cameraRng) { CreatureSeen = ThingSeen };
         _walkers.Add(w);
@@ -233,6 +235,17 @@ public sealed class World
             TofFrame f = tof.Capture(Time, new TofPose(w.Position, w.Attitude, w.Velocity, w.AngularVelocity),
                 est.Position, est.Attitude, est.Gyro.Length);
             w.Radio?.Push(f.ToPacket(w.ResetCount, w.AppliedCorrection, null));
+        }
+        if (tick && w.Lidar is { } lidar && w.Armed && lidar.Tick(Time, w.Position, w.Attitude))
+        {
+            var (age, head, fast, range) = lidar.TakeWindow(Time);
+            w.Radio?.Push(new LidarPacket
+            {
+                Time = Time, Sequence = lidar.Packets, Age = age, Head = head, Fast = fast, Range = range,
+                MountPosition = lidar.Params.Position, Tilt = lidar.Params.Tilt, EstimatedPosition = est.Position,
+                EstimatedAttitude = est.Attitude, EstimatedVelocity = est.Velocity, Gyro = est.Gyro, ResetCount = w.ResetCount,
+                AppliedCorrection = w.AppliedCorrection,
+            });
         }
         if (tick && w.Camera is { } cam) ScheduleCamera(w, cam);
         while (w.CameraOut.Count > 0 && Time >= w.CameraOut[0].Ready)

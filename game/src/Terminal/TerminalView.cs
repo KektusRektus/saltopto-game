@@ -437,7 +437,9 @@ public partial class TerminalView : Control
             Set("UNIT", r.Trapped ? "caught in rebar" : r.Fallen ? "fallen: getting up" : q.Stalled ? "no foothold ahead"
                 : $"{q.Gait.ToString().ToLowerInvariant()}  mix {q.GaitMix:F2}  steps {q.Steps}", r.Fallen || r.Trapped || q.Stalled);
             _rowNames["GOTO"].Text = "NAV";
-            Set("LASR", "none fitted", false);
+            Set("LASR", wk.Lidar is { } ld
+                ? (ld.Params.On ? $"lidar {ld.Params.SendRate / 1000:F0}k pts/s" : "lidar off") + $"  {b.LidarPacketsReceived} pkts  {b.Laser.Count} pts"
+                : "none fitted", false);
             Set("GOTO", $"kalman ±{wk.Estimator.PositionSigma * 100:F0} cm ±{Mathf.RadToDeg(wk.Estimator.YawSigma):F1}°", false);
         }
         else if (h.Robot is { } hp)

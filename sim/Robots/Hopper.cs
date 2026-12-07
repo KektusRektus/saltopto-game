@@ -558,11 +558,12 @@ public sealed class Hopper : IHopperSensors, IRobot
 
 /// <summary>Electrical power [W] (or energy [J]) by consumer.</summary>
 /// <param name="Legs">A walker's leg servos.</param>
-public readonly record struct PowerBreakdown(double Electronics, double Props, double Winch, double Tof, double Radio, double Camera, double Legs = 0)
+/// <param name="Lidar">A walker's lidar.</param>
+public readonly record struct PowerBreakdown(double Electronics, double Props, double Winch, double Tof, double Radio, double Camera, double Legs = 0, double Lidar = 0)
 {
-    public double Total => Electronics + Props + Winch + Tof + Radio + Camera + Legs;
+    public double Total => Electronics + Props + Winch + Tof + Radio + Camera + Legs + Lidar;
 
     public PowerBreakdown Add(PowerBreakdown p, double dt) => new(
         Electronics + p.Electronics * dt, Props + p.Props * dt, Winch + p.Winch * dt,
-        Tof + p.Tof * dt, Radio + p.Radio * dt, Camera + p.Camera * dt, Legs + p.Legs * dt);
+        Tof + p.Tof * dt, Radio + p.Radio * dt, Camera + p.Camera * dt, Legs + p.Legs * dt, Lidar + p.Lidar * dt);
 }

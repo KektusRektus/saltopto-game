@@ -61,6 +61,10 @@ public class MissionTests
         Vec3? lowest = null;
         m.Update(1, w, world.Things, new MissionEvidence(Mission.AreaGoal, (_, _) => 10_000, (lo, _) => { lowest = lo; return 20; }));
         Assert.Contains("dToF", m.Objectives[0].Text);
+        var lidar = new Mission(level, new Rng(77), laser: true, scanner: "lidar");
+        lidar.Update(1, w, world.Things, new MissionEvidence(0, (_, _) => Mission.LaserGoal, (_, _) => 0));
+        Assert.Contains("lidar", lidar.Objectives[0].Text);
+        Assert.True(lidar.Objectives[0].Done);
         Assert.Equal(0.5, m.Objectives[0].Progress, 6);
         Assert.True(lowest!.Value.Z > c.Z0 + 0.05, "the floor around the cabinet does not count");
         m.Update(2, w, world.Things, new MissionEvidence(Mission.AreaGoal, (_, _) => 0, (_, _) => Mission.MapCellGoal));

@@ -238,6 +238,7 @@ public sealed class Matcher
     /// <summary>A camera still's pose with the current correction.</summary>
     public (Vec3 P, Quat Q) Correct(CameraPacket c) => Apply(T, Theta, c.EstimatedPosition, c.EstimatedAttitude, c.AppliedCorrection);
     public (Vec3 P, Quat Q) Correct(LaserPacket l) => Apply(T, Theta, l.EstimatedPosition, l.EstimatedAttitude, l.AppliedCorrection);
+    public (Vec3 P, Quat Q) Correct(LidarPacket l) => Apply(T, Theta, l.EstimatedPosition, l.EstimatedAttitude, l.AppliedCorrection);
 
     /// <summary>Moves the correction up by <paramref name="dz"/> (the stance floor fix). Not in the reference.</summary>
     internal void ShiftZ(double dz) => T = new Vec3(T.X, T.Y, T.Z + dz);

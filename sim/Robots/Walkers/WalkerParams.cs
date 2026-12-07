@@ -18,6 +18,9 @@ public sealed record WalkerParams
     /// <summary>dToF on the nose (front face, 2 cm above the body's middle), tilted 15° down.</summary>
     public TofParams Tof { get; init; } = new() { Position = new Vec3(0.15, 0, 0.02) };
 
+    /// <summary>Two-axis rotating lidar on top of the nose.</summary>
+    public LidarParams Lidar { get; init; } = new();
+
     /// <summary>Stills while it walks (it never flies): the blur limit decides.</summary>
     public CameraParams Camera { get; init; } = new() { When = CameraWhen.Stance, SpinPause = false };
 

@@ -36,13 +36,16 @@ public sealed class Mission
     public static readonly Vec3 CabinetSize = new(0.5, 0.35, 0.7);
 
     private readonly int _prim;
+    private readonly string _scanner;
     private readonly Terrain _terrain;
 
     /// <param name="rng">Placement only (a robot reset keeps the same cabinet: reuses its prim).</param>
-    /// <param name="laser">The unit carries a laser (false: the cabinet is mapped with the dToF instead).</param>
-    public Mission(BunkerLevel level, Rng rng, bool laser = true)
+    /// <param name="laser">The unit carries a laser or a lidar (false: the cabinet is mapped with the dToF instead).</param>
+    /// <param name="scanner">What the briefing calls it ("laser", "lidar").</param>
+    public Mission(BunkerLevel level, Rng rng, bool laser = true, string scanner = "laser")
     {
         Laser = laser;
+        _scanner = scanner;
         _terrain = level.Terrain;
         var far = new List<Room>();
         foreach (Room rm in level.Rooms)
@@ -116,7 +119,7 @@ public sealed class Mission
         Objectives = new[]
         {
             Laser
-                ? new Objective($"Find the cabinet ({Hint}) and sweep it with the laser", scanned, Math.Min(1, (double)pts / goal), $"{pts}/{goal} pts")
+                ? new Objective($"Find the cabinet ({Hint}) and sweep it with the {_scanner}", scanned, Math.Min(1, (double)pts / goal), $"{pts}/{goal} pts")
                 : new Objective($"Find the cabinet ({Hint}) and map it with the dToF", scanned, Math.Min(1, (double)pts / goal), $"{pts}/{goal} cells"),
             new Objective($"Map {AreaGoal:F0} m² of floor", mapped, Math.Min(1, seen.MappedFloorArea / AreaGoal), $"{seen.MappedFloorArea:F0}/{AreaGoal:F0} m²"),
         };

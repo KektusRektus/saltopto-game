@@ -99,7 +99,7 @@ public sealed class BaseStation
         Matcher.Reset();
         _spin.Clear(); _spinFix.Clear();
         Anchors = null; AnchorScans = 0; _anchorNodes.Clear(); LastSpinPath = null;
-        _laserLog.Clear(); Laser.Clear();
+        _laserLog.Clear(); _lidarLog.Clear(); Laser.Clear();
         MapGeneration++;
         _clearChunks = true; _chunkUpdates.Clear(); DisplayPoints = null; DisplaySerial++;
     }
@@ -114,6 +114,7 @@ public sealed class BaseStation
         }
         else if (packet is CameraPacket c) ReceivePhoto(c, time);
         else if (packet is LaserPacket l) ReceiveLaser(l);
+        else if (packet is LidarPacket d) ReceiveLidar(d);
     }
 
     private readonly MotionDetector _motion = new();
@@ -165,6 +166,21 @@ public sealed class BaseStation
         LaserPoints?.Invoke(pts);
     }
 
+    private readonly List<LidarPacket> _lidarLog = new();
+    public int LidarPacketsReceived => _lidarLog.Count;
+    public long LidarPointsReceived { get; private set; }
+
+    /// <summary>Lidar points go into the same fine cloud as the laser's, placed with the corrected pose.</summary>
+    private void ReceiveLidar(LidarPacket d)
+    {
+        _lidarLog.Add(d);
+        LidarPointsReceived += d.Count;
+        var (p, q) = _p.ScanMatch ? Matcher.Correct(d) : (d.EstimatedPosition, d.EstimatedAttitude);
+        Vec3[] pts = d.Place(p, q);
+        foreach (Vec3 v in pts) Laser.Add(v);
+        LaserPoints?.Invoke(pts);
+    }
+
     /// <summary>After the map moved: every laser frame again with the current correction (the reference places each
     /// with its frame's own solved pose; close enough for now).</summary>
     private void RebuildLaser()
@@ -174,6 +190,11 @@ public sealed class BaseStation
         {
             var (p, q) = _p.ScanMatch ? Matcher.Correct(l) : (l.EstimatedPosition, l.EstimatedAttitude);
             foreach (Vec3 v in LaserMap.Triangulate(l, p, q)) Laser.Add(v);
+        }
+        foreach (LidarPacket d in _lidarLog)
+        {
+            var (p, q) = _p.ScanMatch ? Matcher.Correct(d) : (d.EstimatedPosition, d.EstimatedAttitude);
+            foreach (Vec3 v in d.Place(p, q)) Laser.Add(v);
         }
     }
 

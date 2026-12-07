@@ -52,6 +52,7 @@ public sealed class WalkerRobot : IRobot
     public Sensors.TofSensor? Tof { get; internal set; }
     public Sensors.CameraSensor? Camera { get; internal set; }
     public Radio.RadioLink? Radio { get; internal set; }
+    public Sensors.Lidar? Lidar { get; internal set; }
 
     public Vec3 Position => Body.Position;
     public Vec3 Velocity => Body.Velocity;
@@ -187,7 +188,8 @@ public sealed class WalkerRobot : IRobot
         if (Camera is { Last: { } still } c && time < c.BusyUntil)
             cam += e.PowerCameraActive + (still.Led && time < c.LastTime + still.Timing.Grab ? e.PowerCameraLed : 0);
         if (time < StrobeReadyAt) cam += e.PowerStrobe;
-        Power = new PowerBreakdown(el, 0, 0, tof, rad, cam, legs);
+        double lidar = Armed && Lidar is { Params.On: true } li ? li.Params.Power : 0;
+        Power = new PowerBreakdown(el, 0, 0, tof, rad, cam, legs, lidar);
         Energy = Energy.Add(Power, Dt);
         Battery.Draw(Power.Total, v, Dt);
     }

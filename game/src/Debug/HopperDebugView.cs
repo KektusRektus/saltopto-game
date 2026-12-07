@@ -33,6 +33,7 @@ public partial class HopperDebugView : Node3D
     private const int CameraRngSeed = 6060;
     private const int ThingRngSeed = 1313;
     private const int LaserRngSeed = 3030;
+    private const int LidarRngSeed = 8080;
     private readonly LaserCloudView _laserView = new();
     public LaserCloudView LaserView => _laserView;
     private MultiMeshInstance3D _movers = null!;
@@ -230,7 +231,8 @@ public partial class HopperDebugView : Node3D
         if (_walkerUnit)
         {
             _hopper = null;
-            _walker = _world.AddWalker(new WalkerParams(), new Rng(RngSeed), _level.Spawn, tofRng: new Rng(TofRngSeed), cameraRng: new Rng(CameraRngSeed));
+            _walker = _world.AddWalker(new WalkerParams(), new Rng(RngSeed), _level.Spawn, tofRng: new Rng(TofRngSeed), cameraRng: new Rng(CameraRngSeed),
+                lidarRng: new Rng(LidarRngSeed));
             _unit = _walker;
             _link = _world.FitRadio(_walker, new LinkParams { MaxRelays = 8 }, new Rng(LinkRngSeed), _level.Base);
             _sitUp = false;
@@ -260,7 +262,8 @@ public partial class HopperDebugView : Node3D
         for (int i = 0; i < _difficulty.Things; i++) _world.AddThing(_level, thingRng, p: _difficulty.Thing);
         _paused = false;
         _spinUntil = 0;
-        _mission = new Saltopto.Sim.Missions.Mission(_level, new Rng(_level.Seed * 31 + 5), laser: _hopper?.Laser is not null);
+        _mission = new Saltopto.Sim.Missions.Mission(_level, new Rng(_level.Seed * 31 + 5), laser: _hopper?.Laser is not null || _walker?.Lidar is not null,
+            scanner: _walker is not null ? "lidar" : "laser");
         _missionClock = 0;
         UpdateCabinet();
         _laserView.Attach(_station);
@@ -569,6 +572,14 @@ public partial class HopperDebugView : Node3D
             MaterialOverride = new StandardMaterial3D { AlbedoColor = Colors.Red, EmissionEnabled = true, Emission = Colors.Red },
             Position = SimConvert.ToGodot(w.Params.Tof.Position),
         });
+        if (w.Lidar is not null)
+            _body.AddChild(new MeshInstance3D
+            {
+                Name = "Lidar",
+                Mesh = new CylinderMesh { TopRadius = 0.03f, BottomRadius = 0.035f, Height = 0.05f, RadialSegments = 16 },
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.12f, 0.12f, 0.14f), Roughness = 0.3f },
+                Position = SimConvert.ToGodot(w.Params.Lidar.Position + new Vec3(0, 0, -0.01)),
+            });
         _truthNodes.Add(_body);
         var seg = new CylinderMesh { TopRadius = 0.007f, BottomRadius = 0.007f, Height = 1, RadialSegments = 8, Rings = 1 };
         for (int i = 0; i < 4; i++)
