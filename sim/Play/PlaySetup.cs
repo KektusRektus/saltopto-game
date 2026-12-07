@@ -22,6 +22,15 @@ public sealed record DebrisLevel(string Name, double Factor)
     public static readonly DebrisLevel[] All = { Light, Normal, Heavy };
 }
 
+/// <summary>How many rebar pits are dug into the floor.</summary>
+public sealed record PitLevel(string Name, int Count)
+{
+    public static readonly PitLevel None = new("None", 0);
+    public static readonly PitLevel Few = new("Few", 1);
+    public static readonly PitLevel Many = new("Many", 3);
+    public static readonly PitLevel[] All = { None, Few, Many };
+}
+
 /// <summary>Rooms per side of the bunker grid.</summary>
 public sealed record BunkerSize(string Name, int Rooms)
 {
@@ -35,7 +44,10 @@ public sealed record BunkerSize(string Name, int Rooms)
 /// Passed explicitly from the menu to the game (no global state).</summary>
 public sealed record PlaySetup(int Seed, Difficulty Difficulty, DebrisLevel Debris, BunkerSize Size)
 {
+    /// <summary>Rebar pits (an init property so older call sites keep working).</summary>
+    public PitLevel Pits { get; init; } = PitLevel.Few;
+
     public static PlaySetup Default(int seed = 1) => new(seed, Difficulty.Normal, DebrisLevel.Normal, BunkerSize.Medium);
 
-    public BunkerOptions Bunker => new(Size.Rooms, Debris.Factor);
+    public BunkerOptions Bunker => new(Size.Rooms, Debris.Factor, Pits.Count);
 }

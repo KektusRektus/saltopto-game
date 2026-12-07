@@ -16,7 +16,7 @@ public class PlaySetupTests
     [Fact]
     public void Default_options_make_the_reference_bunker()
     {
-        BunkerLevel a = BunkerGenerator.Generate(11), b = BunkerGenerator.Generate(11, PlaySetup.Default().Bunker);
+        BunkerLevel a = BunkerGenerator.Generate(11), b = BunkerGenerator.Generate(11, (PlaySetup.Default() with { Pits = PitLevel.None }).Bunker);
         Assert.Equal(a.Terrain.Size, b.Terrain.Size);
         Assert.Equal(a.Terrain.Prims.Count, b.Terrain.Prims.Count);
         Assert.Equal(a.Spawn, b.Spawn);

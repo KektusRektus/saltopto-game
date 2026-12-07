@@ -86,7 +86,7 @@ public sealed class Mission
                     for (double dy = -0.45; dy <= 0.45 && clear; dy += 0.15)
                     {
                         double z = _terrain.Height(p.X + dx, p.Y + dy);
-                        clear = !_terrain.SolidAt(new Vec3(p.X + dx, p.Y + dy, z + 0.3)) && z < 0.05;
+                        clear = !_terrain.SolidAt(new Vec3(p.X + dx, p.Y + dy, z + 0.3)) && Math.Abs(z) < 0.05; // not on a heap, not over a pit
                     }
                 if (clear) return p;
             }
@@ -111,6 +111,7 @@ public sealed class Mission
         if (scanned && mapped) End(MissionResult.Complete, null, time);
         else if (!unit.Armed && unit.Battery.Soc <= 0.001) End(MissionResult.Failed, "Battery flat: the unit is dark", time);
         else if (contacts >= MaxContacts) End(MissionResult.Failed, "Unit lost: something got to it", time);
+        else if (unit.Trapped) End(MissionResult.Failed, "Unit lost: caught in a rebar pit", time);
     }
 
     private void End(MissionResult r, string? why, double time)

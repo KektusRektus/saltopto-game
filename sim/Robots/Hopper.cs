@@ -133,6 +133,10 @@ public sealed class Hopper : IHopperSensors
     public bool HullContact { get; private set; }
     public bool Armed { get; private set; } = true;
     public bool Fallen { get; private set; }
+    /// <summary>Down a hole deeper than <see cref="TrapDepth"/> (a rebar pit): caught in the bars, the leg cannot
+    /// fire any more. Not in the reference.</summary>
+    public bool Trapped { get; private set; }
+    public const double TrapDepth = 0.3;
 
     /// <summary>When the strobe's capacitor is charged again [s].</summary>
     public double StrobeReadyAt { get; set; }
@@ -188,7 +192,7 @@ public sealed class Hopper : IHopperSensors
         ResetCount++; // the estimator restarts from the true pose
         AppliedCorrection = PendingCorrection = null;
         Armed = true;
-        Fallen = Broken = false;
+        Fallen = Broken = Trapped = false;
         _fallT = 0;
         Contact = true;
         FootForce = Vec3.Zero;
@@ -512,7 +516,12 @@ public sealed class Hopper : IHopperSensors
             }
         }
         else if (!Fallen) _fallT = 0;
-        if (Fallen) Armed = false;
+        if (!Trapped && Position.Z < 0 && _terrain.Height(Position.X, Position.Y) < -TrapDepth)
+        {
+            Trapped = true;
+            _events.Add(new RobotEvent(clock.T, "caught in rebar"));
+        }
+        if (Fallen || Trapped) Armed = false;
         // stable spot memory
         if (Phase == HopPhase.Locked && tilt < 6 * MathUtil.Deg && Velocity.Length < 0.1)
         {

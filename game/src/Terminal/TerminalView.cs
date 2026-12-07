@@ -359,7 +359,7 @@ public partial class TerminalView : Control
         if (_laserAt >= 0 && _elapsed >= _laserAt) { _laserAt = -1; h.LaserSweep(); }
     }
 
-    private bool _wasFallen, _wasLinked = true;
+    private bool _wasFallen, _wasTrapped, _wasLinked = true;
     private int _hitsSeen;
     private bool _spinAsked;
     private Saltopto.Sim.Firmware.RecoveryState? _recoverySeen;
@@ -387,6 +387,8 @@ public partial class TerminalView : Control
         _wasLinked = linked;
         if (r.Fallen && !_wasFallen) Report("Unit fell: press T to reset it at the start");
         _wasFallen = r.Fallen;
+        if (r.Trapped && !_wasTrapped) Report("Unit caught: the leg is snagged in rebar down a hole");
+        _wasTrapped = r.Trapped;
         if (h.Station.SpinWanted && !_spinAsked) Report("Known place ahead: a scan spin (C) here re-anchors the unit");
         _spinAsked = h.Station.SpinWanted;
         var rs = r.Recovery?.State;
@@ -422,13 +424,13 @@ public partial class TerminalView : Control
         _dots["LINK"].Shown = linked ? StatusDot.State.Live : StatusDot.State.Dead;
         _dots["DTOF"].Shown = now - b.LastReceiveTime < 0.5 ? StatusDot.State.Steady : StatusDot.State.Off;
         _dots["CAM"].Shown = _camFlash > 0 ? StatusDot.State.Steady : StatusDot.State.Off;
-        _dots["FALL"].Shown = r.Fallen ? StatusDot.State.Dead : StatusDot.State.Off;
+        _dots["FALL"].Shown = r.Fallen || r.Trapped ? StatusDot.State.Dead : StatusDot.State.Off;
 
         double soc = r.Battery.Soc;
         Set("BATT", $"{soc * 100:F1} %  {r.Battery.Voltage:F2} V  {r.Power.Total:F2} W", soc < 0.15, soc);
         Set("LINK", (linked ? $"{l.Rssi:F0} dBm  loss {l.PacketErrorRate * 100:F0} %" : "no ack") + (l.Via > 0 ? $"  via R{l.Via}" : "") + $"  relays {l.RelaysLeft}", !linked, (l.Rssi + 100) / 60);
         Set("AIR", $"queue {l.Queued}  {l.Throughput:F0} kbit/s  lat {l.Latency * 1000:F0} ms", l.Queued > 200);
-        Set("UNIT", r.Fallen ? "fallen" : $"{r.Phase.ToString().ToLowerInvariant()}  hops {r.Hops}  apex {r.LastApex * 100:F0} cm", r.Fallen);
+        Set("UNIT", r.Trapped ? "caught in rebar" : r.Fallen ? "fallen" : $"{r.Phase.ToString().ToLowerInvariant()}  hops {r.Hops}  apex {r.LastApex * 100:F0} cm", r.Fallen || r.Trapped);
         string togo = r.Assist.Target is { } t && b.LastFrame is PlacedFrame f
             ? $"  {System.Math.Sqrt((t.X - f.Position.X) * (t.X - f.Position.X) + (t.Y - f.Position.Y) * (t.Y - f.Position.Y)):F2} m to go" : "";
         Set("GOTO", r.Assist.State.ToString().ToLowerInvariant() + togo, false);

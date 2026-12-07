@@ -19,6 +19,14 @@ public sealed record Puddle(Vec3 Center, double RadiusX, double RadiusY);
 /// <summary>A text marker in the level (e.g. "way in").</summary>
 public sealed record LevelLabel(string Text, Vec3 Position);
 
+/// <summary>A hole in the floor full of rebar (not in the reference): <paramref name="HalfX"/> × <paramref name="HalfY"/>
+/// half sizes [m], <paramref name="Depth"/> below the floor [m]. A robot that drops in is caught in the bars.</summary>
+public sealed record Pit(Vec2 Center, double HalfX, double HalfY, double Depth)
+{
+    public bool Contains(double x, double y, double margin = 0) =>
+        Math.Abs(x - Center.X) < HalfX + margin && Math.Abs(y - Center.Y) < HalfY + margin;
+}
+
 /// <summary>A generated bunker: geometry plus the layout facts the game needs (rooms, spawn, open cells).</summary>
 public sealed class BunkerLevel
 {
@@ -37,6 +45,8 @@ public sealed class BunkerLevel
     public required Vec2 Base { get; init; }
     public required IReadOnlyList<Puddle> Puddles { get; init; }
     public required IReadOnlyList<LevelLabel> Labels { get; init; }
+    /// <summary>Rebar pits (none in the reference bunker).</summary>
+    public IReadOnlyList<Pit> Pits { get; init; } = Array.Empty<Pit>();
 }
 
 /// <summary>
@@ -46,7 +56,8 @@ public sealed class BunkerLevel
 /// <summary>Layout options of a generated bunker (not in the reference; the defaults reproduce it exactly).</summary>
 /// <param name="Rooms">Rooms per side of the square grid (4 m cells).</param>
 /// <param name="Debris">Scales the chance of fallen ceiling slabs and rubble heaps per room (1 = reference).</param>
-public sealed record BunkerOptions(int Rooms = 5, double Debris = 1.0)
+/// <param name="Pits">Rebar pits to dig (from their own random stream, so the rest of the bunker is the same).</param>
+public sealed record BunkerOptions(int Rooms = 5, double Debris = 1.0, int Pits = 0)
 {
     /// <summary>Side of the terrain square [m]: the room grid plus a 2 m margin all round.</summary>
     public double Size => Rooms * 4.0 + 4;
@@ -273,15 +284,70 @@ public static class BunkerGenerator
             }
         }
 
+        var pits = DigPits(ter, open, n, g, rooms, startRoom, options.Pits, seed);
         ter.BuildGrid();
         var spawn = new Vec2(startRoom.Center.X + 0.3, startRoom.Center.Y);
         var baseXy = new Vec2(startRoom.Center.X - startRoom.Width / 2 + 0.3, startRoom.Center.Y - startRoom.Depth / 2 + 0.3);
         return new BunkerLevel
         {
             Seed = seed, Terrain = ter, Open = open, OpenN = n, OpenCell = g, Rooms = rooms,
-            StartRoom = rooms.IndexOf(startRoom), Spawn = spawn, Base = baseXy, Puddles = puddles,
+            StartRoom = rooms.IndexOf(startRoom), Spawn = spawn, Base = baseXy, Puddles = puddles, Pits = pits,
             Labels = new[] { new LevelLabel("way in", new Vec3(baseXy.X, baseXy.Y, 1.4)) },
         };
+    }
+
+    /// <summary>
+    /// Rebar pits (new, not in the reference): a 0.5-0.7 m deep hole of 0.9-1.5 m in a room other than the start, with
+    /// bent reinforcing bars standing up from the bottom to about the floor and a few lying across. The cells over
+    /// the hole are taken out of the open-space grid (the Thing walks round it, the cabinet is never put on it).
+    /// </summary>
+    private static List<Pit> DigPits(Terrain ter, bool[] open, int n, double g, List<Room> rooms, Room start, int count, int seed)
+    {
+        var pits = new List<Pit>();
+        if (count <= 0) return pits;
+        var rng = new Rng(seed * 7919 + 17);
+        double res = ter.Resolution, o = ter.Origin;
+        for (int tries = 0; pits.Count < count && tries < count * 30; tries++)
+        {
+            Room rm = rooms[(int)Math.Floor(rng.NextDouble() * rooms.Count)];
+            if (rm == start || rm.Width < 2.2 || rm.Depth < 2.2) continue;
+            double hx = 0.45 + rng.NextDouble() * 0.3, hy = 0.45 + rng.NextDouble() * 0.3, depth = 0.5 + rng.NextDouble() * 0.2;
+            var c = new Vec2(rm.Center.X + (rng.NextDouble() - 0.5) * (rm.Width - 2 * hx - 0.8),
+                             rm.Center.Y + (rng.NextDouble() - 0.5) * (rm.Depth - 2 * hy - 0.8));
+            var pit = new Pit(c, hx, hy, depth);
+            bool clash = false;
+            foreach (Pit q in pits) clash |= q.Contains(c.X, c.Y, hx + hy + 0.5);
+            if (clash) continue;
+            for (int iy = 0; iy < ter.N; iy++)
+                for (int ix = 0; ix < ter.N; ix++)
+                {
+                    double px = o + ix * res, py = o + iy * res;
+                    if (!pit.Contains(px, py)) continue;
+                    int k = ter.Index(ix, iy);
+                    ter.Heights[k] = (float)-depth;
+                    ter.Materials[k] = Levels.Materials.DarkRock;
+                }
+            int bars = 7 + (int)(rng.NextDouble() * 6);
+            for (int b = 0; b < bars; b++)
+            {
+                double bx = c.X + (rng.NextDouble() - 0.5) * 2 * (hx - 0.05), by = c.Y + (rng.NextDouble() - 0.5) * 2 * (hy - 0.05);
+                var axis = new Vec3((rng.NextDouble() - 0.5) * 0.7, (rng.NextDouble() - 0.5) * 0.7, 1).Normalized();
+                double len = depth + 0.05 + rng.NextDouble() * 0.15;
+                ter.AddCylinder(new Vec3(bx, by, -depth) + axis * (len / 2), axis, 0.006, len, Levels.Materials.RustySteel, "rebar");
+            }
+            for (int b = 0; b < 3; b++) // bars lying across, a little below the rim
+            {
+                bool alongX = rng.NextDouble() < 0.5;
+                double z = -0.1 - rng.NextDouble() * 0.25, off = (rng.NextDouble() - 0.5) * 2 * ((alongX ? hy : hx) - 0.1);
+                Vec3 at = alongX ? new Vec3(c.X, c.Y + off, z) : new Vec3(c.X + off, c.Y, z);
+                ter.AddCylinder(at, alongX ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0), 0.006, 2 * (alongX ? hx : hy) + 0.2, Levels.Materials.RustySteel, "rebar");
+            }
+            for (int j = 0; j < n; j++)
+                for (int i = 0; i < n; i++)
+                    if (pit.Contains(o + (i + 0.5) * g, o + (j + 0.5) * g, g / 2)) open[j * n + i] = false;
+            pits.Add(pit);
+        }
+        return pits;
     }
 
     /// <summary>Raises a bump of gravel/rock in the heightfield. Reference: <c>Terrain.stampRubble</c>.</summary>
