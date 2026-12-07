@@ -172,6 +172,7 @@ public class QuadrupedLimbTests
         for (int i = 0; i < 2500 && q.Position.X < 0.75; i++) q.Run(0.01);
         q.Input.Velocity = new Vec2(0, 0);
         q.Run(3);
+        _out.WriteLine($"climbed to x {q.Position.X:F2}, feet " + string.Join(" ", Array.ConvertAll(q.Legs, l => $"{l.Phase} z {l.Foot.Z:F2}")));
         Assert.False(q.Fallen);
         Assert.All(q.Legs, l => Assert.InRange(l.Foot.Z, 0.14, 0.16));
     }
@@ -241,6 +242,36 @@ public class QuadrupedLimbTests
         Assert.NotEqual(QpStatus.Failed, q.Mpc.LastStatus);
         Assert.True(maxTilt < 10, $"tilted {maxTilt:F1}°");
         Assert.True(q.Velocity.X > 0.5 * q.Params.TrotMaxSpeed, $"only {q.Velocity.X:F2} m/s");
+    }
+
+    [Fact]
+    public void Crawling_up_the_fallen_slab_from_its_low_end_it_mostly_gets_to_the_top()
+    {
+        // the walker lab's fallen slab: tilted about 21°, its low edge a 9 cm lip over the floor. The climb is
+        // sensitive to where exactly it starts, so this counts outcomes over nine starts instead of trusting one
+        var t = Flat(t => t.AddBox(new Vec3(3.4, -0.9, 0.25), new Vec3(1.2, 0.9, 0.12), 0, "slab", 0.4, 0.35, 0.1));
+        int top = 0, fell = 0;
+        string runs = "";
+        foreach (double dy in new[] { -0.15, 0, 0.15 })
+            foreach (double dyaw in new[] { -0.1, 0, 0.1 })
+            {
+                var q = new Quadruped(new QuadrupedParams(), t, new TerrainFootholds(t), new Vec2(4.7, -0.9 + dy), Math.PI + dyaw);
+                q.Input.Velocity = new Vec2(1, 0);
+                double maxZ = 0;
+                bool fallen = false;
+                for (int k = 0; k < 300; k++)
+                {
+                    q.Run(0.1);
+                    maxZ = Math.Max(maxZ, q.Position.Z);
+                    fallen |= q.Fallen;
+                }
+                if (maxZ > 0.6) top++;
+                if (fallen) fell++;
+                runs += $" {(fallen ? "F" : maxZ > 0.6 ? "T" : "-")}";
+            }
+        _out.WriteLine($"top {top}, fell {fell}:{runs}");
+        Assert.True(top >= 5, $"only {top} of 9 got up");
+        Assert.True(fell <= 4, $"{fell} of 9 fell"); // (where it stands now; the slab is still hard: see DECISIONS)
     }
 
     [Fact]

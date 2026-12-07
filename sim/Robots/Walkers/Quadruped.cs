@@ -220,6 +220,13 @@ public sealed partial class Quadruped
                 if (!LegKinematics.InLimits(P, rb.Length > P.MaxReach ? rb * (P.MaxReach / rb.Length) : rb, l.Side, 0.04)
                     || rb.Length > 1.04 * P.MaxReach)
                 {
+                    if (l.Unloading && l.Load < 0.5 && EarlyLiftOk(li))
+                    {
+                        // a leg handing its load off when the body leans away from it: it steps now (its foothold
+                        // is chosen), a little early, instead of losing its foot
+                        Lift(l);
+                        continue;
+                    }
                     // the joints cannot hold the foot there any more: the leg lets it go
                     l.OutOfReach = true;
                     LetGo(l, rb);

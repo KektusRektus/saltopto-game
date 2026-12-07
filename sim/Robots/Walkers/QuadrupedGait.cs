@@ -155,6 +155,9 @@ public sealed partial class Quadruped
                 if (l.Phase != LegPhase.Stance) continue;
                 double e = rearUp && i < 2 ? (_rearSpot[i] - l.Foot).Length
                     : (Landing(i, vx, vy, wz) - new Vec2(l.Foot.X, l.Foot.Y)).Length + (l.Face is null ? 0 : 1);
+                // a leg stretched near the end of its reach (left behind on a slope or below a step) goes first
+                Vec3 hipNow = Position + Mat3.FromQuat(Attitude) * l.Hip;
+                e += 2 * Math.Max(0, (l.Foot - hipNow).Length / P.MaxReach - 0.9);
                 if (e <= minErr || i == _skipLeg) continue;
                 if (!ThreeDown(i, out Vec2[] t3)) continue;
                 double shift = (InTriangle(now, t3, 1 - P.Lean) - now).Length;
@@ -176,7 +179,12 @@ public sealed partial class Quadruped
         QuadrupedLeg L = Legs[leg];
         if (L.Phase == LegPhase.Free || !ThreeDown(leg, out Vec2[] tri))
         {
-            // lost the leg (or another one) meanwhile: start over
+            // lost the leg (or another one) meanwhile: start over (a foot already in the air still comes down)
+            if (L.Phase == LegPhase.Swing)
+            {
+                SwingArc(L, P.SwingTime);
+                if (L.Phase == LegPhase.Swing) return;
+            }
             _gaitLeg = -1;
             return;
         }
@@ -201,6 +209,9 @@ public sealed partial class Quadruped
         // lift only once the weight is over the three other feet (or after waiting long enough)
         var body = new Vec2(Position.X, Position.Y);
         bool over = (InTriangle(body, tri, 1 - 0.5 * P.Lean) - body).Length < 0.004;
+        // a leg the lean has stretched to the end of its reach must go now (inside the triangle, if not well inside)
+        Vec3 hipL = Position + Mat3.FromQuat(Attitude) * L.Hip;
+        if (!over && (L.Foot - hipL).Length > ReachLimit * P.MaxReach && (InTriangle(body, tri, 1) - body).Length < 0.004) over = true;
         if (L.Phase == LegPhase.Stance && !L.Unloading && !over && _gaitT >= 4 * tShift)
         {
             // the weight never got over the other three: lifting now would tip it, so try another leg
@@ -291,6 +302,16 @@ public sealed partial class Quadruped
         return busy;
     }
 
+    /// <summary>Whether leg <paramref name="li"/>, handing its load off, may lift a little early: it is the crawl's
+    /// stepping leg and no other leg is off the ground.</summary>
+    private bool EarlyLiftOk(int li)
+    {
+        if (Gait != WalkerGait.Crawl || li != _gaitLeg) return false;
+        for (int i = 0; i < 4; i++)
+            if (i != li && Legs[i].Phase != LegPhase.Stance) return false;
+        return true;
+    }
+
     private void Lift(QuadrupedLeg L)
     {
         L.Unloading = false;
@@ -320,7 +341,26 @@ public sealed partial class Quadruped
                 double len = d.Length;
                 if (len > lim) _targetXY -= d * ((len - lim) / len);
             }
+        if (_rearing) return;
+        // and in 3-D: on a slope (the body pitched, its hips higher over the feet behind) a foot within the leash may
+        // still be out of the leg's reach; the body waits for that leg to step instead of pulling it off its foothold
+        Mat3 rt = Mat3.FromQuat(Quat.FromAxisAngle(Vec3.UnitZ, _targetYaw) * Quat.FromAxisAngle(Vec3.UnitY, -(_bodyPitch + _pitch)));
+        double reach = ReachLimit * P.MaxReach;
+        for (int i = 0; i < 4; i++)
+        {
+            QuadrupedLeg l = Legs[i];
+            if (l.Phase != LegPhase.Stance || i == _gaitLeg || l.Face is not null) continue;
+            Vec3 hip = new Vec3(_targetXY.X + _lean.X, _targetXY.Y + _lean.Y, Position.Z) + rt * l.Hip;
+            Vec3 d = l.Foot - hip;
+            double dz = Math.Abs(d.Z), h = new Vec2(d.X, d.Y).Length;
+            if (dz >= reach || h < 1e-9) continue;
+            double hMax = Math.Sqrt(reach * reach - dz * dz);
+            if (h > hMax) _targetXY += new Vec2(d.X, d.Y) * ((h - hMax) / h);
+        }
     }
+
+    /// <summary>How far (of its reach) a standing leg may be stretched before the body waits for it to step.</summary>
+    private const double ReachLimit = 0.95;
 
     /// <summary>The largest distance of a standing foot (not the stepping one) from its home spot, as a fraction of
     /// the leash.</summary>
@@ -712,7 +752,10 @@ public sealed partial class Quadruped
         Quat qy = Quat.FromAxisAngle(Vec3.UnitZ, _targetYaw);
         Quat qp = qy * Quat.FromAxisAngle(Vec3.UnitY, -pitch);
         qt = qy * Quat.FromAxisAngle(Vec3.UnitY, -(pitch + _pitch));
-        target = new Vec3(_targetXY.X + _lean.X, _targetXY.Y + _lean.Y, (hF + hH) / 2 - P.Hip.Z * Math.Cos(pitch));
+        // the middle between the two ends' heights, but (the pitch eased in lags a change) neither end higher than it
+        // wants: a front foot going up a step must not lift the hind hips off their feet before the body tilts
+        double sp = P.Hip.X * Math.Sin(pitch), zc = Math.Min((hF + hH) / 2, Math.Min(hF - sp, hH + sp));
+        target = new Vec3(_targetXY.X + _lean.X, _targetXY.Y + _lean.Y, zc - P.Hip.Z * Math.Cos(pitch));
         if (_pitch > 0)
         {
             // sitting: the body pitches nose up about its hind hips, which stay where they stood but sink to
@@ -742,7 +785,12 @@ public sealed partial class Quadruped
             // (a foot against a face may be a little above its hip: the leg reaches forward and up)
             sum += f.Z + (fc ? FaceClear : P.StandHeight);
             hi = Math.Max(hi, f.Z + (fc ? -0.12 : 0.08));
-            lo = Math.Min(lo, f.Z + (fc ? 0.2 : 0.22));
+            // (no higher than the leg reaches from where the hip is now: a foot far behind or aside, on a slope say,
+            // lets that end of the body sink rather than pull the foot off)
+            Vec3 hip = Position + Mat3.FromQuat(Attitude) * l.Hip;
+            double h = new Vec2(f.X - hip.X, f.Y - hip.Y).Length, r = ReachLimit * P.MaxReach;
+            double top = fc ? 0.2 : Math.Min(0.22, Math.Sqrt(Math.Max(0, r * r - h * h)));
+            lo = Math.Min(lo, f.Z + top);
             n++;
         }
         if (n == 0) return double.NaN;
